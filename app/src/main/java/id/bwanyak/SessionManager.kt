@@ -1,0 +1,345 @@
+package id.bwanyak
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
+import android.content.MutableContextWrapper
+import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import androidx.webkit.ProfileStore
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONObject
+
+/** Satu akun WA yang sedang "bangun" (dimuat di memori). */
+class Session(val accountId: String, val ctx: MutableContextWrapper, val webView: WebView)
+
+/** Activity yang sedang menampilkan sesi (untuk file picker & izin mikrofon). */
+interface SessionHost {
+    val hostContext: Context
+    fun onSessionsChanged()
+    fun showFileChooser(callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean
+    fun requestMic(request: PermissionRequest)
+}
+
+/**
+ * Pusat penghematan RAM.
+ *
+ * - Semua akun memakai SATU proses renderer WebView bersama (bukan 1 browser per akun),
+ *   dipisah lewat WebView Profile (cookie/IndexedDB/service worker sendiri-sendiri).
+ * - Hanya [Prefs.maxLive] akun yang dimuat bersamaan. Sisanya "tidur": WebView-nya
+ *   dihancurkan dan RAM-nya dilepas, tapi login tersimpan di profil, jadi saat dibuka
+ *   lagi langsung masuk tanpa scan QR (cuma perlu beberapa detik memuat ulang).
+ * - Akun yang paling lama tidak dibuka ditidurkan duluan (LRU). Akun yang di-pin dikecualikan.
+ * - Saat sistem kekurangan memori, semua akun yang tidak terlihat & tidak di-pin langsung ditidurkan.
+ */
+object SessionManager {
+    private const val TAG = "BWA"
+    private val main = Handler(Looper.getMainLooper())
+
+    /** accessOrder = true -> urutan dari yang paling lama tidak dipakai (LRU). */
+    private val sessions = LinkedHashMap<String, Session>(16, 0.75f, true)
+    private val unread = HashMap<String, Int>()
+
+    var visibleId: String? = null
+        private set
+    var appInForeground = false
+        private set
+
+    private var host: SessionHost? = null
+    private var container: FrameLayout? = null
+
+    val multiProfileSupported: Boolean by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
+
+    fun isAwake(id: String) = sessions.containsKey(id)
+    fun awakeCount() = sessions.size
+    fun unreadOf(id: String) = unread[id] ?: 0
+    fun totalUnread() = unread.values.sum()
+
+    // ---------------- Host / lifecycle ----------------
+
+    fun attach(h: SessionHost, c: FrameLayout) {
+        host = h
+        container = c
+        sessions.values.forEach { s ->
+            s.ctx.baseContext = h.hostContext
+            (s.webView.parent as? ViewGroup)?.removeView(s.webView)
+            c.addView(s.webView, matchParent())
+            s.webView.visibility = if (s.accountId == visibleId) View.VISIBLE else View.GONE
+        }
+    }
+
+    fun detach(h: SessionHost) {
+        if (host !== h) return
+        // Activity dihancurkan tapi sesi tetap hidup (mis. dijaga KeepAliveService).
+        sessions.values.forEach { s ->
+            (s.webView.parent as? ViewGroup)?.removeView(s.webView)
+            s.ctx.baseContext = App.instance
+        }
+        host = null
+        container = null
+    }
+
+    private var timersPaused = false
+
+    fun onForeground() {
+        appInForeground = true
+        if (timersPaused) {
+            sessions.values.firstOrNull()?.webView?.resumeTimers()
+            timersPaused = false
+        }
+        current()?.webView?.onResume()
+    }
+
+    fun onBackground() {
+        appInForeground = false
+        current()?.webView?.onPause()
+        if (!Prefs.keepAlive) {
+            // Mode super hemat: bekukan semua JavaScript saat aplikasi tidak dibuka.
+            sessions.values.firstOrNull()?.let {
+                it.webView.pauseTimers()
+                timersPaused = true
+            }
+        }
+    }
+
+    // ---------------- Tampilkan / tidurkan ----------------
+
+    fun current(): Session? = visibleId?.let { sessions[it] }
+
+    fun show(id: String) {
+        val acc = Prefs.account(id) ?: return
+        val s = sessions[id] ?: create(acc)  // get() juga memperbarui urutan LRU
+        val prev = visibleId
+        visibleId = id
+        Prefs.lastAccountId = id
+        sessions.values.forEach { other ->
+            if (other.accountId == id) {
+                other.webView.visibility = View.VISIBLE
+                other.webView.onResume()
+                setPriority(other.webView, visible = true)
+            } else if (other.accountId == prev || other.webView.visibility == View.VISIBLE) {
+                other.webView.visibility = View.GONE
+                // onPause menghentikan animasi/render; JS tetap jalan jadi pesan tetap masuk.
+                other.webView.onPause()
+                setPriority(other.webView, visible = false)
+            }
+        }
+        s.webView.requestFocus()
+        Notifier.cancel(App.instance, id)
+        enforceLimit()
+        changed()
+    }
+
+    fun sleep(id: String) {
+        val s = sessions.remove(id) ?: return
+        destroyWebView(s)
+        if (visibleId == id) visibleId = null
+        changed()
+    }
+
+    fun reload(id: String) {
+        sessions[id]?.webView?.reload()
+    }
+
+    fun sleepAll() {
+        sessions.keys.toList().forEach { sleep(it) }
+    }
+
+    /** Tidurkan akun paling lama tidak dipakai sampai jumlah akun bangun <= batas. */
+    fun enforceLimit() {
+        val max = Prefs.maxLive
+        val pinned = Prefs.accounts().filter { it.pinned }.map { it.id }.toSet()
+        val it = sessions.keys.toList().iterator() // urutan LRU: paling lama -> paling baru
+        var count = sessions.size
+        while (count > max && it.hasNext()) {
+            val id = it.next()
+            if (id == visibleId || id in pinned) continue
+            Log.i(TAG, "Menidurkan $id (batas $max akun bangun)")
+            sleep(id)
+            count--
+        }
+    }
+
+    fun trim(aggressive: Boolean) {
+        val pinned = Prefs.accounts().filter { it.pinned }.map { it.id }.toSet()
+        sessions.keys.toList().forEach { id ->
+            if (id == visibleId && appInForeground) return@forEach
+            if (id in pinned && !aggressive) return@forEach
+            sleep(id)
+        }
+    }
+
+    fun deleteAccount(id: String) {
+        sleep(id)
+        unread.remove(id)
+        val profile = "wa_$id"
+        Prefs.removeAccount(id)
+        Notifier.cancel(App.instance, id)
+        // Hapus seluruh data login akun ini. Profil hanya bisa dihapus setelah WebView-nya benar-benar hancur.
+        if (multiProfileSupported) main.postDelayed({
+            try { ProfileStore.getInstance().deleteProfile(profile) } catch (e: Exception) { Log.w(TAG, "deleteProfile", e) }
+        }, 500)
+        changed()
+    }
+
+    // ---------------- Pembuatan WebView ----------------
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun create(acc: Account): Session {
+        val ctx = MutableContextWrapper(host?.hostContext ?: App.instance)
+        val wv = WebView(ctx)
+        if (multiProfileSupported) {
+            // Harus dipanggil sebelum apa pun pada WebView ini.
+            ProfileStore.getInstance().getOrCreateProfile(acc.profileName)
+            WebViewCompat.setProfile(wv, acc.profileName)
+        }
+        if (timersPaused) { wv.resumeTimers(); timersPaused = false }
+        val session = Session(acc.id, ctx, wv)
+
+        wv.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            @Suppress("DEPRECATION")
+            databaseEnabled = true
+            userAgentString = WaScripts.desktopUserAgent(WebSettings.getDefaultUserAgent(ctx))
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportZoom(true)
+            builtInZoomControls = true
+            displayZoomControls = false
+            mediaPlaybackRequiresUserGesture = false
+            allowFileAccess = false
+            allowContentAccess = false
+            blockNetworkImage = Prefs.blockImages
+            cacheMode = WebSettings.LOAD_DEFAULT
+            setSupportMultipleWindows(false)
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            WebViewCompat.addDocumentStartJavaScript(wv, WaScripts.documentStart(Prefs.viewportWidth), setOf(WaScripts.ORIGIN))
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(wv, WaScripts.BRIDGE, setOf(WaScripts.ORIGIN)) { _, message, _, _, _ ->
+                onBridgeMessage(acc.id, message.data)
+            }
+        }
+
+        wv.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val host = request.url.host ?: return false
+                if (host == "web.whatsapp.com" || host.endsWith(".whatsapp.net")) return false
+                // Link lain dibuka di browser biasa, bukan di dalam sesi WA.
+                try {
+                    view.context.startActivity(Intent(Intent.ACTION_VIEW, request.url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {}
+                return true
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                // Renderer mati (biasanya karena OOM). Semua WebView di renderer itu harus dibuang,
+                // kalau tidak aplikasi ikut crash. Login tetap aman di profil.
+                Log.w(TAG, "Renderer hilang (crash=${detail.didCrash()}) untuk ${acc.id}")
+                val wasVisible = visibleId == acc.id
+                sessions.entries.firstOrNull { it.value.webView === view }?.let { sessions.remove(it.key) }
+                (view.parent as? ViewGroup)?.removeView(view)
+                view.destroy()
+                if (wasVisible) visibleId = null
+                main.post {
+                    if (wasVisible && Prefs.account(acc.id) != null) show(acc.id) else changed()
+                }
+                return true
+            }
+        }
+
+        wv.webChromeClient = object : WebChromeClient() {
+            override fun onReceivedTitle(view: WebView, title: String?) {
+                val n = WaScripts.unreadFromTitle(title)
+                if (unread[acc.id] != n) {
+                    unread[acc.id] = n
+                    changed()
+                }
+            }
+
+            override fun onShowFileChooser(
+                webView: WebView, filePathCallback: ValueCallback<Array<Uri>>, fileChooserParams: FileChooserParams,
+            ): Boolean = host?.showFileChooser(filePathCallback, fileChooserParams) ?: run {
+                filePathCallback.onReceiveValue(null); true
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest) {
+                if (request.origin.toString().startsWith(WaScripts.ORIGIN) &&
+                    request.resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                ) {
+                    host?.requestMic(request) ?: request.deny()
+                } else request.deny()
+            }
+        }
+
+        val c = container
+        if (c != null) c.addView(wv, matchParent())
+        wv.visibility = View.GONE
+        sessions[acc.id] = session
+        wv.loadUrl(WaScripts.ORIGIN + "/")
+        return session
+    }
+
+    private fun destroyWebView(s: Session) {
+        val wv = s.webView
+        (wv.parent as? ViewGroup)?.removeView(wv)
+        wv.stopLoading()
+        wv.loadUrl("about:blank")
+        wv.removeAllViews()
+        wv.destroy()
+    }
+
+    private fun setPriority(wv: WebView, visible: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            wv.setRendererPriorityPolicy(
+                if (visible) WebView.RENDERER_PRIORITY_IMPORTANT else WebView.RENDERER_PRIORITY_BOUND,
+                true,
+            )
+        }
+    }
+
+    private fun onBridgeMessage(accountId: String, data: String?) {
+        try {
+            val o = JSONObject(data ?: return)
+            when (o.optString("t")) {
+                "notify" -> {
+                    // Jangan munculkan notifikasi kalau akun itu sedang dilihat.
+                    if (appInForeground && visibleId == accountId) return
+                    val acc = Prefs.account(accountId) ?: return
+                    Notifier.showMessage(App.instance, acc, o.optString("title"), o.optString("body"))
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "bridge", e)
+        }
+    }
+
+    private fun changed() {
+        host?.onSessionsChanged()
+        KeepAliveService.refresh(App.instance)
+    }
+
+    private fun matchParent() = FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+    )
+}

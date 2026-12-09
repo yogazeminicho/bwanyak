@@ -1,0 +1,100 @@
+package id.bwanyak
+
+import android.app.ActivityManager
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+data class Account(
+    val id: String,
+    var name: String,
+    /** Akun yang di-pin tidak pernah ditidurkan otomatis (notifikasinya selalu jalan). */
+    var pinned: Boolean = false,
+) {
+    /** Nama profil WebView: cookie, IndexedDB, cache, service worker terpisah per akun. */
+    val profileName: String get() = "wa_$id"
+}
+
+object Prefs {
+    const val MAX_ACCOUNTS = 10
+    private lateinit var sp: SharedPreferences
+    private lateinit var appCtx: Context
+
+    fun init(ctx: Context) {
+        appCtx = ctx.applicationContext
+        sp = ctx.getSharedPreferences("bwanyak", Context.MODE_PRIVATE)
+    }
+
+    // ---------- Akun ----------
+    fun accounts(): MutableList<Account> {
+        val arr = JSONArray(sp.getString("accounts", "[]"))
+        return MutableList(arr.length()) { i ->
+            val o = arr.getJSONObject(i)
+            Account(o.getString("id"), o.getString("name"), o.optBoolean("pinned"))
+        }
+    }
+
+    fun saveAccounts(list: List<Account>) {
+        val arr = JSONArray()
+        list.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("pinned", it.pinned)) }
+        sp.edit().putString("accounts", arr.toString()).apply()
+    }
+
+    fun addAccount(name: String): Account {
+        val list = accounts()
+        val acc = Account(UUID.randomUUID().toString().take(8), name)
+        list.add(acc)
+        saveAccounts(list)
+        return acc
+    }
+
+    fun updateAccount(acc: Account) {
+        saveAccounts(accounts().map { if (it.id == acc.id) acc else it })
+    }
+
+    fun removeAccount(id: String) {
+        saveAccounts(accounts().filterNot { it.id == id })
+    }
+
+    fun account(id: String): Account? = accounts().firstOrNull { it.id == id }
+
+    var lastAccountId: String?
+        get() = sp.getString("last", null)
+        set(v) = sp.edit().putString("last", v).apply()
+
+    // ---------- Pengaturan ----------
+    /** Berapa akun yang boleh "bangun" (dimuat di RAM) bersamaan. */
+    var maxLive: Int
+        get() = sp.getInt("maxLive", defaultMaxLive())
+        set(v) = sp.edit().putInt("maxLive", v.coerceIn(1, MAX_ACCOUNTS)).apply()
+
+    /** Lebar tampilan (px CSS). WhatsApp Web butuh layout desktop. */
+    var viewportWidth: Int
+        get() = sp.getInt("vpw", 820)
+        set(v) = sp.edit().putInt("vpw", v).apply()
+
+    /** Jalankan foreground service agar akun yang bangun tetap menerima pesan saat aplikasi di latar belakang. */
+    var keepAlive: Boolean
+        get() = sp.getBoolean("keepAlive", true)
+        set(v) = sp.edit().putBoolean("keepAlive", v).apply()
+
+    /** Hemat data & RAM: jangan muat gambar otomatis. */
+    var blockImages: Boolean
+        get() = sp.getBoolean("blockImages", false)
+        set(v) = sp.edit().putBoolean("blockImages", v).apply()
+
+    /** Default berdasarkan total RAM perangkat. Satu sesi WA Web kira-kira 150-300 MB. */
+    fun defaultMaxLive(): Int {
+        val am = appCtx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+        val gb = mi.totalMem / (1024.0 * 1024 * 1024)
+        return when {
+            gb < 3.5 -> 1
+            gb < 5.5 -> 2
+            gb < 7.5 -> 3
+            else -> 4
+        }
+    }
+}
