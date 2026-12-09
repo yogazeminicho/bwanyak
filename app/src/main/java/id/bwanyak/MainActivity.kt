@@ -5,7 +5,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -20,17 +20,17 @@ import android.widget.ImageButton
 import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
+import android.app.AlertDialog
+import android.view.Gravity
+import android.widget.LinearLayout
+import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
-import com.google.android.material.chip.Chip
-import com.google.android.material.chip.ChipGroup
 
-class MainActivity : AppCompatActivity(), SessionHost {
+class MainActivity : ComponentActivity(), SessionHost {
 
-    private lateinit var tabs: ChipGroup
+    private lateinit var tabs: LinearLayout
     private lateinit var container: FrameLayout
     private lateinit var placeholder: TextView
 
@@ -124,22 +124,27 @@ class MainActivity : AppCompatActivity(), SessionHost {
         accounts.forEach { acc ->
             val awake = SessionManager.isAwake(acc.id)
             val n = SessionManager.unreadOf(acc.id)
-            val chip = Chip(this).apply {
+            val selected = acc.id == SessionManager.visibleId
+            val chip = TextView(this).apply {
                 text = buildString {
                     if (acc.pinned) append("📌 ")
                     append(acc.name)
                     if (n > 0) append("  ($n)")
                     if (!awake) append("  💤")
                 }
-                isCheckable = true
-                isCheckedIconVisible = false
-                isChecked = acc.id == SessionManager.visibleId
-                alpha = if (awake) 1f else 0.6f
-                chipBackgroundColor = ColorStateList(
-                    arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                    intArrayOf(getColor(R.color.wa_green), 0xFF202C33.toInt()),
-                )
                 setTextColor(getColor(R.color.white))
+                textSize = 14f
+                gravity = Gravity.CENTER_VERTICAL
+                val dp = resources.displayMetrics.density
+                setPadding((14 * dp).toInt(), (7 * dp).toInt(), (14 * dp).toInt(), (7 * dp).toInt())
+                background = GradientDrawable().apply {
+                    cornerRadius = 18 * dp
+                    setColor(if (selected) getColor(R.color.wa_green) else 0xFF202C33.toInt())
+                }
+                alpha = if (awake) 1f else 0.6f
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
+                ).apply { marginEnd = (6 * dp).toInt() }
                 setOnClickListener { SessionManager.show(acc.id) }
                 setOnLongClickListener { accountMenu(it, acc); true }
             }
@@ -233,6 +238,8 @@ class MainActivity : AppCompatActivity(), SessionHost {
         pm.menu.add(0, 2, 1, "Notifikasi saat di latar belakang: ${if (Prefs.keepAlive) "Nyala" else "Mati (super hemat)"}")
         pm.menu.add(0, 3, 2, "Muat gambar otomatis: ${if (Prefs.blockImages) "Mati" else "Nyala"}")
         pm.menu.add(0, 4, 3, "Lebar tampilan: ${Prefs.viewportWidth}px")
+        pm.menu.add(0, 8, 4, "Tidur otomatis: ${if (Prefs.idleSleepMin == 0) "Mati" else "setelah ${Prefs.idleSleepMin} menit tidak dibuka"}")
+        pm.menu.add(0, 9, 4, "Mode ringan (tanpa animasi): ${if (Prefs.liteMode) "Nyala" else "Mati"}")
         pm.menu.add(0, 5, 4, "Info memori")
         pm.menu.add(0, 6, 5, "Tidurkan semua akun")
         pm.menu.add(0, 7, 6, "Tentang")
@@ -249,6 +256,11 @@ class MainActivity : AppCompatActivity(), SessionHost {
                 5 -> memoryInfo()
                 6 -> SessionManager.sleepAll()
                 7 -> about()
+                8 -> idleDialog()
+                9 -> {
+                    Prefs.liteMode = !Prefs.liteMode
+                    toast("Berlaku setelah akun dimuat ulang / dibangunkan lagi")
+                }
             }
             true
         }
@@ -269,6 +281,21 @@ class MainActivity : AppCompatActivity(), SessionHost {
                 d.dismiss()
             }
             .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun idleDialog() {
+        val opts = intArrayOf(0, 5, 15, 30, 60)
+        AlertDialog.Builder(this)
+            .setTitle("Tidurkan otomatis akun yang tidak dibuka")
+            .setSingleChoiceItems(
+                opts.map { if (it == 0) "Mati" else "Setelah $it menit" }.toTypedArray(),
+                opts.indexOf(Prefs.idleSleepMin).coerceAtLeast(0),
+            ) { d, which ->
+                Prefs.idleSleepMin = opts[which]
+                SessionManager.sleepIdle()
+                d.dismiss()
+            }
             .show()
     }
 

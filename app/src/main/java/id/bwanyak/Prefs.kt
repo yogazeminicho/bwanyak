@@ -85,16 +85,25 @@ object Prefs {
         get() = sp.getBoolean("blockImages", false)
         set(v) = sp.edit().putBoolean("blockImages", v).apply()
 
+    /** Akun yang tidak dibuka selama N menit otomatis ditidurkan (0 = mati). Akun yang di-pin dikecualikan. */
+    var idleSleepMin: Int
+        get() = sp.getInt("idleSleep", 15)
+        set(v) = sp.edit().putInt("idleSleep", v).apply()
+
+    /** Mode ringan: matikan animasi/transisi/blur WhatsApp Web supaya hemat CPU & lebih responsif. */
+    var liteMode: Boolean
+        get() = sp.getBoolean("lite", true)
+        set(v) = sp.edit().putBoolean("lite", v).apply()
+
     /** Default berdasarkan total RAM perangkat. Satu sesi WA Web kira-kira 150-300 MB. */
     fun defaultMaxLive(): Int {
         val am = appCtx.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val mi = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
         val gb = mi.totalMem / (1024.0 * 1024 * 1024)
         return when {
-            gb < 3.5 -> 1
-            gb < 5.5 -> 2
-            gb < 7.5 -> 3
-            else -> 4
+            gb < 4.5 -> 1
+            gb < 9 -> 2
+            else -> 3
         }
     }
 }

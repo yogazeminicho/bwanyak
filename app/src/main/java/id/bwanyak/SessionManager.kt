@@ -55,6 +55,15 @@ object SessionManager {
     /** accessOrder = true -> urutan dari yang paling lama tidak dipakai (LRU). */
     private val sessions = LinkedHashMap<String, Session>(16, 0.75f, true)
     private val unread = HashMap<String, Int>()
+    /** Kapan terakhir tiap akun terlihat di layar (untuk tidur otomatis). */
+    private val lastSeen = HashMap<String, Long>()
+    private const val IDLE_CHECK_MS = 60_000L
+    private val idleCheck = object : Runnable {
+        override fun run() {
+            sleepIdle()
+            if (sessions.isNotEmpty()) main.postDelayed(this, IDLE_CHECK_MS)
+        }
+    }
 
     var visibleId: String? = null
         private set
@@ -104,10 +113,28 @@ object SessionManager {
             timersPaused = false
         }
         current()?.webView?.onResume()
+        sleepIdle()
+    }
+
+    /** Tidurkan akun (bukan yang sedang dilihat, bukan yang di-pin) yang sudah lama tidak dibuka. */
+    fun sleepIdle() {
+        val min = Prefs.idleSleepMin
+        if (min <= 0) return
+        val limit = System.currentTimeMillis() - min * 60_000L
+        val pinned = Prefs.accounts().filter { it.pinned }.map { it.id }.toSet()
+        sessions.keys.toList().forEach { id ->
+            if (id == visibleId && appInForeground) return@forEach
+            if (id in pinned) return@forEach
+            if ((lastSeen[id] ?: 0L) < limit) {
+                Log.i(TAG, "Tidur otomatis: $id tidak dibuka > $min menit")
+                sleep(id)
+            }
+        }
     }
 
     fun onBackground() {
         appInForeground = false
+        visibleId?.let { lastSeen[it] = System.currentTimeMillis() }
         current()?.webView?.onPause()
         if (!Prefs.keepAlive) {
             // Mode super hemat: bekukan semua JavaScript saat aplikasi tidak dibuka.
@@ -126,6 +153,9 @@ object SessionManager {
         val acc = Prefs.account(id) ?: return
         val s = sessions[id] ?: create(acc)  // get() juga memperbarui urutan LRU
         val prev = visibleId
+        val now = System.currentTimeMillis()
+        prev?.let { lastSeen[it] = now }
+        lastSeen[id] = now
         visibleId = id
         Prefs.lastAccountId = id
         sessions.values.forEach { other ->
@@ -233,7 +263,7 @@ object SessionManager {
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(wv, WaScripts.documentStart(Prefs.viewportWidth), setOf(WaScripts.ORIGIN))
+            WebViewCompat.addDocumentStartJavaScript(wv, WaScripts.documentStart(Prefs.viewportWidth, Prefs.liteMode), setOf(WaScripts.ORIGIN))
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(wv, WaScripts.BRIDGE, setOf(WaScripts.ORIGIN)) { _, message, _, _, _ ->
@@ -296,6 +326,9 @@ object SessionManager {
         if (c != null) c.addView(wv, matchParent())
         wv.visibility = View.GONE
         sessions[acc.id] = session
+        lastSeen[acc.id] = System.currentTimeMillis()
+        main.removeCallbacks(idleCheck)
+        main.postDelayed(idleCheck, IDLE_CHECK_MS)
         wv.loadUrl(WaScripts.ORIGIN + "/")
         return session
     }

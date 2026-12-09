@@ -1,4 +1,6 @@
-# BWAnyak
+# bWAnyak
+
+<img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_foreground.png" width="128">
 
 Aplikasi Android untuk membuka **banyak akun WhatsApp (sampai 10)** sekaligus sebagai *perangkat tertaut* (linked devices), dirancang supaya **hemat RAM**.
 
@@ -11,7 +13,7 @@ Setiap akun adalah WhatsApp Web resmi (`web.whatsapp.com`) di dalam WebView, den
 | Teknik | Efek |
 |---|---|
 | Semua akun berbagi **satu proses renderer** WebView (dipisah lewat Profile, bukan 1 browser/proses per akun) | Tidak ada overhead browser ganda per akun |
-| Hanya **N akun aktif** bersamaan (default otomatis sesuai RAM HP: 1-4) | RAM tetap terbatas walau ada 10 akun |
+| Hanya **N akun aktif** bersamaan (default otomatis sesuai RAM HP: 1-3) | RAM tetap terbatas walau ada 10 akun |
 | Akun lain **tidur**: WebView dihancurkan, login tetap tersimpan | Akun tidur ≈ 0 MB, dibuka lagi tanpa scan QR |
 | LRU: akun paling lama tidak dibuka ditidurkan duluan | Akun yang sering dipakai tetap siap |
 | `onTrimMemory`: saat RAM sistem menipis, akun tak terlihat langsung ditidurkan | Mencegah HP lag / aplikasi di-kill |
@@ -19,6 +21,9 @@ Setiap akun adalah WhatsApp Web resmi (`web.whatsapp.com`) di dalam WebView, den
 | Renderer crash (OOM) ditangani, bukan bikin aplikasi crash | Akun dimuat ulang otomatis |
 | Opsi "super hemat": bekukan semua JavaScript saat aplikasi ditutup | Hampir 0 CPU di latar belakang (tanpa notifikasi) |
 | Opsi matikan gambar otomatis | Hemat RAM & data |
+| **Tidur otomatis**: akun yang tidak dibuka 15 menit (bisa diatur) langsung ditidurkan | RAM kembali turun sendiri |
+| **Mode ringan**: animasi, transisi & efek blur WhatsApp Web dimatikan | CPU/GPU lebih ringan, terasa lebih gesit |
+| Tanpa AppCompat/Material Components (UI bawaan Android saja) | APK & RAM aplikasi lebih kecil |
 
 Perkiraan: 1 akun aktif ≈ 150-300 MB. Dengan batas 2 aktif, 10 akun tetap ≈ 300-600 MB.
 

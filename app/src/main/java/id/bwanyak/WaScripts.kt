@@ -10,7 +10,7 @@ object WaScripts {
     const val ORIGIN = "https://web.whatsapp.com"
     const val BRIDGE = "BWA"
 
-    fun documentStart(viewportWidth: Int): String = """
+    fun documentStart(viewportWidth: Int, lite: Boolean): String = """
 (function () {
   if (window.__bwa) return; window.__bwa = true;
   function send(o) { try { $BRIDGE.postMessage(JSON.stringify(o)); } catch (e) {} }
@@ -57,7 +57,16 @@ object WaScripts {
     var c = 'width=$viewportWidth, user-scalable=yes';
     if (m.content !== c) m.content = c;
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', fixViewport); else fixViewport();
+  function liteCss() {
+    if (!$lite || document.getElementById('__bwa_lite')) return;
+    var st = document.createElement('style'); st.id = '__bwa_lite';
+    st.textContent = '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;' +
+      'transition:none!important;scroll-behavior:auto!important;backdrop-filter:none!important;' +
+      '-webkit-backdrop-filter:none!important;}';
+    (document.head || document.documentElement).appendChild(st);
+  }
+  function onReady() { fixViewport(); liteCss(); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady); else onReady();
 })();
 """.trimIndent()
 
