@@ -1,10 +1,19 @@
 <resources>
-    <!-- Tema bawaan Android (tanpa AppCompat/Material Components) supaya aplikasi lebih kecil & ringan. -->
-    <style name="Theme.BWAnyak" parent="android:Theme.Material.NoActionBar">
+    <!-- Tema bawaan Android (tanpa AppCompat/Material Components) supaya aplikasi kecil & ringan. -->
+    <!-- Cerah = default. -->
+    <style name="Theme.BWAnyak" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/wa_green</item>
+        <item name="android:colorAccent">@color/wa_green</item>
+        <item name="android:statusBarColor">#FFF0F2F5</item>
+        <item name="android:navigationBarColor">#FFF0F2F5</item>
+        <item name="android:windowBackground">@color/light_bg</item>
+    </style>
+
+    <style name="Theme.BWAnyak.Dark" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorPrimary">@color/wa_green</item>
         <item name="android:colorAccent">@color/wa_green</item>
         <item name="android:statusBarColor">@color/bar_bg</item>
         <item name="android:navigationBarColor">@color/bar_bg</item>
-        <item name="android:windowBackground">@color/bar_bg</item>
+        <item name="android:windowBackground">@color/dark_bg</item>
     </style>
 </resources>

@@ -16,8 +16,11 @@ import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.widget.EditText
 import android.widget.FrameLayout
-import android.widget.ImageButton
 import android.widget.PopupMenu
+import android.widget.GridLayout
+import android.view.Window
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.widget.TextView
 import android.widget.Toast
 import android.app.AlertDialog
@@ -56,6 +59,7 @@ class MainActivity : ComponentActivity(), SessionHost {
     override val hostContext: Context get() = this
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(if (Prefs.darkTheme) R.style.Theme_BWAnyak_Dark else R.style.Theme_BWAnyak)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
         tabs = findViewById(R.id.tabs)
@@ -63,8 +67,9 @@ class MainActivity : ComponentActivity(), SessionHost {
         placeholder = findViewById(R.id.placeholder)
 
         findViewById<TextView>(R.id.btnBack).setOnClickListener { SessionManager.goBackToList() }
-        findViewById<ImageButton>(R.id.btnAdd).setOnClickListener { addAccountDialog() }
-        findViewById<ImageButton>(R.id.btnMenu).setOnClickListener { showMenu(it) }
+        findViewById<TextView>(R.id.btnAdd).setOnClickListener { addAccountDialog() }
+        findViewById<TextView>(R.id.btnMenu).setOnClickListener { showMenuSheet() }
+        applyChrome()
 
         // Tombol back: jangan tutup aplikasi (biar sesi tidak hilang), cukup pindah ke latar belakang.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -96,7 +101,7 @@ class MainActivity : ComponentActivity(), SessionHost {
 
         if (!Prefs.tutorialSeen) {
             Prefs.tutorialSeen = true
-            window.decorView.post { tutorial(0) }
+            window.decorView.post { showTutorial() }
         }
 
         val target = intent.getStringExtra(Notifier.EXTRA_ACCOUNT)
@@ -178,14 +183,14 @@ class MainActivity : ComponentActivity(), SessionHost {
                     if (n > 0) append("  ($n)")
                     if (!awake) append("  💤")
                 }
-                setTextColor(getColor(R.color.white))
+                setTextColor(if (selected) Color.WHITE else Ui.text)
                 textSize = 14f
                 gravity = Gravity.CENTER_VERTICAL
                 val dp = resources.displayMetrics.density
                 setPadding((14 * dp).toInt(), (7 * dp).toInt(), (14 * dp).toInt(), (7 * dp).toInt())
                 background = GradientDrawable().apply {
                     cornerRadius = 18 * dp
-                    setColor(if (selected) getColor(R.color.wa_green) else 0xFF202C33.toInt())
+                    setColor(if (selected) Ui.green else Ui.chip)
                 }
                 alpha = if (awake) 1f else 0.6f
                 layoutParams = LinearLayout.LayoutParams(
@@ -201,6 +206,7 @@ class MainActivity : ComponentActivity(), SessionHost {
         if (SessionManager.isLinking()) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         findViewById<View>(R.id.btnBack).visibility = if (SessionManager.isChatOpen()) View.VISIBLE else View.GONE
+        placeholder.setTextColor(Ui.sub)
         placeholder.visibility = if (SessionManager.current() == null) View.VISIBLE else View.GONE
         placeholder.text = if (accounts.isEmpty()) {
             "Belum ada akun.\n\nKetuk + untuk menambah akun WhatsApp (maks. ${Prefs.MAX_ACCOUNTS}).\n\n" +
@@ -284,57 +290,146 @@ class MainActivity : ComponentActivity(), SessionHost {
 
     // ---------------- Menu & pengaturan ----------------
 
-    private fun showMenu(anchor: View) {
-        val pm = PopupMenu(this, anchor)
-        pm.menu.add(0, 1, 0, "Batas akun aktif (hanya untuk akun yang boleh ditidurkan): ${Prefs.maxLive}")
-        pm.menu.add(0, 2, 1, "Notifikasi saat di latar belakang: ${if (Prefs.keepAlive) "Nyala" else "Mati (super hemat)"}")
-        pm.menu.add(0, 3, 2, "Muat gambar otomatis: ${if (Prefs.blockImages) "Mati" else "Nyala"}")
-        pm.menu.add(0, 14, 3, "Tampilan: ${if (Prefs.mobileLayout) "Mode HP (satu panel)" else "Desktop (dua panel)"}")
-        pm.menu.add(0, 15, 3, "Ukuran huruf isi chat: ${Prefs.textZoom}%")
-        pm.menu.add(0, 4, 3, "Lebar tampilan (mode desktop)")
-        pm.menu.add(0, 8, 4, "Tidur otomatis: ${if (Prefs.idleSleepMin == 0) "Mati" else "setelah ${Prefs.idleSleepMin} menit tidak dibuka"}")
-        pm.menu.add(0, 9, 4, "Mode ringan (tanpa animasi): ${if (Prefs.liteMode) "Nyala" else "Mati"}")
-        pm.menu.add(0, 5, 4, "Info memori")
-        pm.menu.add(0, 6, 5, "Tidurkan semua akun")
-        pm.menu.add(0, 12, 0, "Login pakai kode nomor telepon (tanpa QR)")
-        pm.menu.add(0, 13, 5, "Cegah aplikasi tertutup sendiri")
-        pm.menu.add(0, 10, 5, "Cara pakai")
-        pm.menu.add(0, 11, 5, "Kritik, Masukan dan Saran untuk Pengembangan bWAnyak")
-        pm.menu.add(0, 7, 6, "Tentang")
-        pm.setOnMenuItemClickListener { item ->
-            when (item.itemId) {
-                1 -> maxLiveDialog()
-                2 -> {
-                    Prefs.keepAlive = !Prefs.keepAlive
-                    KeepAliveService.refresh(this)
-                    toast(if (Prefs.keepAlive) "Akun aktif tetap tersambung di latar belakang" else "JavaScript dibekukan saat aplikasi ditutup: paling hemat, tapi tidak ada notifikasi")
-                }
-                3 -> { Prefs.blockImages = !Prefs.blockImages; toast("Berlaku untuk akun yang dibuka berikutnya") }
-                4 -> viewportDialog()
-                5 -> memoryInfo()
-                6 -> SessionManager.sleepAll()
-                7 -> about()
-                10 -> tutorial(0)
-                11 -> feedbackDialog()
-                13 -> requestBatteryExemption(force = true)
-                14 -> {
-                    Prefs.mobileLayout = !Prefs.mobileLayout
-                    SessionManager.visibleId?.let { id -> SessionManager.sleep(id); SessionManager.show(id) }
-                }
-                15 -> textZoomDialog()
-                12 -> {
-                    if (SessionManager.current() == null) toast("Pilih atau tambah akun dulu")
-                    else SessionManager.autoPhoneLogin()
-                }
-                8 -> idleDialog()
-                9 -> {
-                    Prefs.liteMode = !Prefs.liteMode
-                    toast("Berlaku setelah akun dimuat ulang / dibangunkan lagi")
+    /** Warna tema cerah/gelap untuk bilah atas, status bar, dan latar. */
+    private fun applyChrome() {
+        findViewById<View>(R.id.root).setBackgroundColor(Ui.bg)
+        findViewById<View>(R.id.topBar).setBackgroundColor(Ui.bar)
+        listOf(R.id.btnBack, R.id.btnAdd, R.id.btnMenu).forEach { findViewById<TextView>(it).setTextColor(Ui.text) }
+        window.statusBarColor = Ui.bar
+        window.navigationBarColor = Ui.bar
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !Ui.dark
+            isAppearanceLightNavigationBars = !Ui.dark
+        }
+    }
+
+    /** Menu utama: kartu ber-ikon, label di bawah ikon. */
+    private fun showMenuSheet() {
+        val dlg = android.app.Dialog(this)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        fun dp(v: Number) = Ui.dp(this, v)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(16), dp(14), dp(22))
+            background = GradientDrawable().apply {
+                setColor(Ui.bg)
+                val r = dp(24).toFloat()
+                cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
+        }
+        root.addView(TextView(this).apply {
+            text = "Menu"; textSize = 18f; setTextColor(Ui.text)
+            setTypeface(typeface, android.graphics.Typeface.BOLD); setPadding(dp(6), 0, 0, dp(10))
+        })
+        val grid = GridLayout(this).apply { columnCount = 4 }
+        val items: List<Triple<String, String, () -> Unit>> = listOf(
+            Triple(if (Ui.dark) "🌙" else "☀️", "Tema", { themeDialog() }),
+            Triple("🔠", "Tampilan", { displayDialog() }),
+            Triple("⚡", "Performa", { performanceDialog() }),
+            Triple("🔑", "Login kode", {
+                if (SessionManager.current() == null) toast("Pilih atau tambah akun dulu") else SessionManager.autoPhoneLogin()
+            }),
+            Triple("🛡️", "Anti tutup", { requestBatteryExemption(force = true) }),
+            Triple("📖", "Cara pakai", { showTutorial() }),
+            Triple("💬", "Masukan", { feedbackDialog() }),
+            Triple("ℹ️", "Tentang", { about() }),
+        )
+        items.forEach { (icon, label, action) ->
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(2), dp(12), dp(2), dp(10))
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(0x33128C7E),
+                    Ui.round(this@MainActivity, Ui.surface, 16, Ui.stroke), null,
+                )
+                isClickable = true
+                setOnClickListener { dlg.dismiss(); action() }
+            }
+            card.addView(TextView(this).apply { text = icon; textSize = 26f; gravity = Gravity.CENTER })
+            card.addView(TextView(this).apply {
+                text = label; textSize = 11.5f; gravity = Gravity.CENTER; setTextColor(Ui.text)
+                setPadding(0, dp(6), 0, 0); maxLines = 1
+            })
+            grid.addView(card, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
+                width = 0; height = ViewGroup.LayoutParams.WRAP_CONTENT; setMargins(dp(4), dp(4), dp(4), dp(4))
+            })
+        }
+        root.addView(grid)
+        dlg.setContentView(root)
+        dlg.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setGravity(Gravity.BOTTOM)
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+        dlg.show()
+    }
+
+    private fun themeDialog() {
+        val opts = arrayOf("☀️  Cerah (default)", "🌙  Gelap")
+        AlertDialog.Builder(this)
+            .setTitle("Tema")
+            .setSingleChoiceItems(opts, if (Prefs.darkTheme) 1 else 0) { d, which ->
+                val dark = which == 1
+                d.dismiss()
+                if (dark != Prefs.darkTheme) {
+                    Prefs.darkTheme = dark
+                    // Halaman WhatsApp dimuat ulang dengan tema baru (login tetap tersimpan).
+                    SessionManager.sleepAll()
+                    recreate()
                 }
             }
-            true
-        }
-        pm.show()
+            .show()
+    }
+
+    private fun reloadVisible() {
+        SessionManager.visibleId?.let { id -> SessionManager.sleep(id); SessionManager.show(id) }
+    }
+
+    private fun displayDialog() {
+        val labels = mutableListOf(
+            "Tampilan: ${if (Prefs.mobileLayout) "Mode HP (satu panel)" else "Desktop (dua panel)"}",
+            "Ukuran huruf isi chat: ${Prefs.textZoom}%",
+        )
+        if (!Prefs.mobileLayout) labels.add("Lebar tampilan desktop")
+        AlertDialog.Builder(this)
+            .setTitle("Tampilan")
+            .setItems(labels.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> { Prefs.mobileLayout = !Prefs.mobileLayout; reloadVisible(); displayDialog() }
+                    1 -> textZoomDialog()
+                    2 -> viewportDialog()
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private fun performanceDialog() {
+        val labels = arrayOf(
+            "Batas akun aktif (akun yang boleh tidur): ${Prefs.maxLive}",
+            "Tidur otomatis: ${if (Prefs.idleSleepMin == 0) "Mati" else "setelah ${Prefs.idleSleepMin} menit"}",
+            "Mode ringan (tanpa animasi): ${if (Prefs.liteMode) "Nyala" else "Mati"}",
+            "Muat gambar otomatis: ${if (Prefs.blockImages) "Mati" else "Nyala"}",
+            "Notifikasi di latar belakang: ${if (Prefs.keepAlive) "Nyala" else "Mati (super hemat)"}",
+            "Info memori",
+            "Tidurkan semua akun sekarang",
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Performa & hemat RAM")
+            .setItems(labels) { _, which ->
+                when (which) {
+                    0 -> maxLiveDialog()
+                    1 -> idleDialog()
+                    2 -> { Prefs.liteMode = !Prefs.liteMode; toast("Berlaku setelah akun dimuat ulang"); performanceDialog() }
+                    3 -> { Prefs.blockImages = !Prefs.blockImages; toast("Berlaku untuk akun yang dibuka berikutnya"); performanceDialog() }
+                    4 -> { Prefs.keepAlive = !Prefs.keepAlive; KeepAliveService.refresh(this); performanceDialog() }
+                    5 -> memoryInfo()
+                    6 -> SessionManager.sleepAll()
+                }
+            }
+            .setNegativeButton("Tutup", null)
+            .show()
     }
 
     private fun maxLiveDialog() {
@@ -354,61 +449,8 @@ class MainActivity : ComponentActivity(), SessionHost {
             .show()
     }
 
-    private val tutorialPages = listOf(
-        "Selamat datang di bWAnyak 👋" to
-            "Buka banyak akun WhatsApp (sampai ${Prefs.MAX_ACCOUNTS}) dalam satu aplikasi, tapi tetap hemat RAM.\n\n" +
-            "Tiap akun ditautkan sebagai \"Perangkat tertaut\", sama seperti WhatsApp Web atau WhatsApp di laptop. " +
-            "Jadi akun di HP utamamu tidak terganggu.",
-        "1. Tambah akun pertama" to
-            "• Ketuk tombol + di bagian atas.\n" +
-            "• Beri nama akun (mis. Pribadi, Toko, Kantor), lalu ketuk Tambah.\n" +
-            "• Layar login WhatsApp akan muncul. Tunggu beberapa detik sampai selesai dimuat.",
-        "2. Tautkan akunnya" to
-            "Pilih salah satu (kalau harus pindah ke WhatsApp, pakai \"Jendela kecil\" supaya bWAnyak nggak ditutup Android):\n\n" +
-            "A. Scan QR dari HP lain\nDi HP yang punya akun WA: WhatsApp > Perangkat tertaut > Tautkan perangkat, lalu scan QR di layar ini.\n\n" +
-            "B. Tanpa QR (disarankan, kode nggak cepat kedaluwarsa, dan wajib kalau WA-nya ada di HP ini juga)\nBuka menu ⋮ > \"Login pakai kode nomor telepon\" (atau ketuk \"Tautkan dengan nomor telepon\" di layar login), masukkan nomor WA yang mau ditautkan, lalu ketik kode 8 karakter yang muncul di layar ini ke WhatsApp > Perangkat tertaut > Tautkan perangkat > Tautkan dengan nomor telepon (kalau muncul notifikasi WA, ketuk itu).\n\n" +
-            "Cukup sekali. Setelah itu login tersimpan.",
-        "3. Pindah antar akun" to
-            "• Ketuk nama akun di bagian atas untuk berpindah.\n" +
-            "• Angka di sebelah nama = jumlah pesan belum dibaca.\n" +
-            "• Ikon 💤 = akun sedang tidur (hemat RAM). Ketuk saja untuk membangunkan, nggak perlu scan ulang.\n" +
-            "• Tekan lama nama akun untuk ganti nama, pin, tidurkan, muat ulang, atau hapus.",
-        "4. Hemat RAM & notifikasi" to
-            "• Akun yang sudah tertaut selalu aktif: nggak ditidurkan otomatis dan notifikasinya selalu masuk.\n" +
-            "• Mau hemat RAM? Tekan lama nama akun lalu pilih \"Boleh ditidurkan otomatis\". Akun seperti itu ditidurkan kalau melewati batas akun aktif (menu ⋮) atau kalau HP kehabisan RAM, dan bisa dibangunkan dengan ketuk namanya tanpa scan ulang.\n" +
-            "• Izinkan notifikasi saat diminta.\n" +
-            "• Penting: kalau aplikasi tertutup sendiri saat kamu pindah ke aplikasi lain (QR/login jadi dimuat ulang), buka menu ⋮ > \"Cegah aplikasi tertutup sendiri\" dan izinkan.",
-        "5. Tips" to
-            "• Tampilan satu panel seperti aplikasi HP: ketuk chat untuk membukanya, tombol ← di kiri atas (atau tombol back HP) untuk kembali ke daftar chat.\n" +
-            "• Huruf terlalu kecil/besar? Menu ⋮ > Ukuran huruf isi chat.\n" +
-            "• Tombol back nggak menutup aplikasi, cuma menyembunyikannya, supaya akun tetap tersambung.\n" +
-            "• Mau benar-benar berhenti? Menu ⋮ > Tidurkan semua akun.\n" +
-            "• Hapus akun di sini lalu hapus juga perangkatnya di WhatsApp > Perangkat tertaut di HP utama.\n" +
-            "• Aplikasi ini tidak resmi dari WhatsApp. Jangan dipakai untuk spam.",
-        "6. Kritik & saran" to
-            "Ada yang error, kurang nyaman, atau punya ide fitur?\n\n" +
-            "Buka menu ⋮ > \"Kritik, Masukan dan Saran untuk Pengembangan bWAnyak\", tulis masukanmu, lalu ketuk Kirim. " +
-            "WhatsApp di HP ini akan terbuka dengan pesan yang sudah terisi ke pengembang. Tinggal tekan kirim di WhatsApp.\n\n" +
-            "Masukanmu sangat membantu supaya bWAnyak makin ringan dan nyaman 🙏",
-    )
-
-    private fun tutorial(i: Int) {
-        val (title, body) = tutorialPages[i]
-        val last = i == tutorialPages.lastIndex
-        val tv = TextView(this).apply {
-            text = body
-            textSize = 16f
-            setLineSpacing(0f, 1.15f)
-        }
-        val sv = android.widget.ScrollView(this).apply { addView(padded(tv)) }
-        AlertDialog.Builder(this)
-            .setTitle("$title  (${i + 1}/${tutorialPages.size})")
-            .setView(sv)
-            .setCancelable(true)
-            .setPositiveButton(if (last) "Selesai" else "Lanjut") { _, _ -> if (!last) tutorial(i + 1) else requestBatteryExemption() }
-            .apply { if (i > 0) setNeutralButton("Kembali") { _, _ -> tutorial(i - 1) } }
-            .setNegativeButton(if (last) null else "Lewati", null)
-            .show()
+    private fun showTutorial() {
+        Tutorial(this) { requestBatteryExemption() }.show()
     }
 
     private fun linkGuideDialog() {

@@ -103,6 +103,11 @@ object Prefs {
         get() = sp.getInt("textZoom", 100)
         set(v) = sp.edit().putInt("textZoom", v).apply()
 
+    /** Tema aplikasi. Default cerah. */
+    var darkTheme: Boolean
+        get() = sp.getBoolean("dark", false)
+        set(v) = sp.edit().putBoolean("dark", v).apply()
+
     var tutorialSeen: Boolean
         get() = sp.getBoolean("tutorialSeen", false)
         set(v) = sp.edit().putBoolean("tutorialSeen", v).apply()

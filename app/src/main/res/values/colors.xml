@@ -2,6 +2,8 @@
     <color name="wa_green">#FF128C7E</color>
     <color name="wa_dark">#FF075E54</color>
     <color name="bar_bg">#FF111B21</color>
+    <color name="light_bg">#FFFFFFFF</color>
+    <color name="dark_bg">#FF0B141A</color>
     <color name="white">#FFFFFFFF</color>
     <color name="ic_bg">#FF128C7E</color>
 </resources>

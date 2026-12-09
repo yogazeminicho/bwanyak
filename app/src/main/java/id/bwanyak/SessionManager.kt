@@ -306,9 +306,22 @@ object SessionManager {
             setSupportMultipleWindows(false)
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
+        // Tema halaman mengikuti tema aplikasi (prefers-color-scheme), tanpa penggelapan paksa.
+        @Suppress("DEPRECATION")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            androidx.webkit.WebSettingsCompat.setForceDark(
+                wv.settings,
+                if (Prefs.darkTheme) androidx.webkit.WebSettingsCompat.FORCE_DARK_ON else androidx.webkit.WebSettingsCompat.FORCE_DARK_OFF,
+            )
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK_STRATEGY)) {
+                androidx.webkit.WebSettingsCompat.setForceDarkStrategy(
+                    wv.settings, androidx.webkit.WebSettingsCompat.DARK_STRATEGY_WEB_THEME_DARKENING_ONLY,
+                )
+            }
+        }
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(wv, WaScripts.documentStart(Prefs.viewportWidth, Prefs.liteMode, Prefs.mobileLayout), setOf(WaScripts.ORIGIN))
+            WebViewCompat.addDocumentStartJavaScript(wv, WaScripts.documentStart(Prefs.viewportWidth, Prefs.liteMode, Prefs.mobileLayout, Prefs.darkTheme), setOf(WaScripts.ORIGIN))
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(wv, WaScripts.BRIDGE, setOf(WaScripts.ORIGIN)) { _, message, _, _, _ ->

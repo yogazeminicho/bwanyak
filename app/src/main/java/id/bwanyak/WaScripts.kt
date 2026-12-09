@@ -10,11 +10,16 @@ object WaScripts {
     const val ORIGIN = "https://web.whatsapp.com"
     const val BRIDGE = "BWA"
 
-    fun documentStart(viewportWidth: Int, lite: Boolean, mobile: Boolean): String {
+    fun documentStart(viewportWidth: Int, lite: Boolean, mobile: Boolean, dark: Boolean): String {
     val vp = if (mobile || viewportWidth <= 0) "width=device-width, initial-scale=1" else "width=$viewportWidth"
     return """
 (function () {
   if (window.__bwa) return; window.__bwa = true;
+  // Samakan tema WhatsApp Web dengan tema aplikasi (cerah/gelap).
+  try {
+    var wantTheme = '"' + ($dark ? 'dark' : 'light') + '"';
+    if (localStorage.getItem('theme') !== wantTheme) localStorage.setItem('theme', wantTheme);
+  } catch (e) {}
   function send(o) { try { $BRIDGE.postMessage(JSON.stringify(o)); } catch (e) {} }
 
   function BwaNotification(title, opts) {
