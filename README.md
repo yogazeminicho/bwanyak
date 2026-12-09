@@ -47,7 +47,7 @@ Kalau akun WA-nya ada di HP yang sama (tidak bisa scan layar sendiri), di layar 
 ```
 ./gradlew assembleRelease
 ```
-APK ada di `app/build/outputs/apk/release/`. GitHub Actions juga otomatis build APK di setiap push (tab Actions > Artifacts).
+APK ada di `app/build/outputs/apk/release/`. GitHub Actions otomatis build APK di setiap push ke `main` dan menaruhnya di Release **latest** (`BWAnyak.apk`).
 
 ## Keterbatasan
 
