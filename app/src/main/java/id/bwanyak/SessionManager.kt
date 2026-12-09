@@ -135,7 +135,8 @@ object SessionManager {
     fun onBackground() {
         appInForeground = false
         visibleId?.let { lastSeen[it] = System.currentTimeMillis() }
-        current()?.webView?.onPause()
+        // Kalau notifikasi latar belakang menyala, jangan di-pause: QR/login & koneksi tetap berjalan normal.
+        if (!Prefs.keepAlive) current()?.webView?.onPause()
         if (!Prefs.keepAlive) {
             // Mode super hemat: bekukan semua JavaScript saat aplikasi tidak dibuka.
             sessions.values.firstOrNull()?.let {
@@ -181,6 +182,11 @@ object SessionManager {
         destroyWebView(s)
         if (visibleId == id) visibleId = null
         changed()
+    }
+
+    /** Jalankan skrip di akun yang sedang dilihat. */
+    fun evalVisible(js: String, cb: ((String?) -> Unit)? = null) {
+        current()?.webView?.evaluateJavascript(js) { cb?.invoke(it) }
     }
 
     fun reload(id: String) {

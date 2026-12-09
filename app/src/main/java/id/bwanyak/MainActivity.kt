@@ -251,6 +251,7 @@ class MainActivity : ComponentActivity(), SessionHost {
         pm.menu.add(0, 9, 4, "Mode ringan (tanpa animasi): ${if (Prefs.liteMode) "Nyala" else "Mati"}")
         pm.menu.add(0, 5, 4, "Info memori")
         pm.menu.add(0, 6, 5, "Tidurkan semua akun")
+        pm.menu.add(0, 12, 0, "Login pakai kode nomor telepon (tanpa QR)")
         pm.menu.add(0, 10, 5, "Cara pakai")
         pm.menu.add(0, 11, 5, "Kritik, Masukan dan Saran untuk Pengembangan bWAnyak")
         pm.menu.add(0, 7, 6, "Tentang")
@@ -269,6 +270,12 @@ class MainActivity : ComponentActivity(), SessionHost {
                 7 -> about()
                 10 -> tutorial(0)
                 11 -> feedbackDialog()
+                12 -> {
+                    if (SessionManager.current() == null) toast("Pilih atau tambah akun dulu")
+                    else SessionManager.evalVisible(WaScripts.CLICK_PHONE_LOGIN) { r ->
+                        if (r?.contains("ok") != true) toast("Tombol tidak ditemukan. Kalau layar login belum muncul, tunggu sebentar lalu coba lagi.")
+                    }
+                }
                 8 -> idleDialog()
                 9 -> {
                     Prefs.liteMode = !Prefs.liteMode
@@ -309,7 +316,7 @@ class MainActivity : ComponentActivity(), SessionHost {
         "2. Tautkan akunnya" to
             "Pilih salah satu:\n\n" +
             "A. Scan QR dari HP lain\nDi HP yang punya akun WA: WhatsApp > Perangkat tertaut > Tautkan perangkat, lalu scan QR di layar ini.\n\n" +
-            "B. Kalau WA-nya ada di HP ini juga (nggak bisa scan layar sendiri)\nDi layar login ketuk \"Tautkan dengan nomor telepon\", masukkan nomor, lalu masukkan kode 8 karakter yang muncul di WhatsApp > Perangkat tertaut > Tautkan perangkat > Tautkan dengan nomor telepon.\n\n" +
+            "B. Tanpa QR (disarankan, kode nggak cepat kedaluwarsa, dan wajib kalau WA-nya ada di HP ini juga)\nBuka menu ⋮ > \"Login pakai kode nomor telepon\" (atau ketuk \"Tautkan dengan nomor telepon\" di layar login), masukkan nomor WA yang mau ditautkan, lalu ketik kode 8 karakter yang muncul di layar ini ke WhatsApp > Perangkat tertaut > Tautkan perangkat > Tautkan dengan nomor telepon (kalau muncul notifikasi WA, ketuk itu).\n\n" +
             "Cukup sekali. Setelah itu login tersimpan.",
         "3. Pindah antar akun" to
             "• Ketuk nama akun di bagian atas untuk berpindah.\n" +

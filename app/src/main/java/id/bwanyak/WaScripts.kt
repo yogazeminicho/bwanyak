@@ -60,18 +60,37 @@ object WaScripts {
     if (m.content !== c) m.content = c;
   }
   function liteCss() {
-    if (!$lite || document.getElementById('__bwa_lite')) return;
-    var st = document.createElement('style'); st.id = '__bwa_lite';
-    st.textContent = '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;' +
-      'transition:none!important;scroll-behavior:auto!important;backdrop-filter:none!important;' +
-      '-webkit-backdrop-filter:none!important;}';
-    (document.head || document.documentElement).appendChild(st);
+    if (!$lite) return;
+    // Baru dipasang setelah daftar chat muncul (sudah login), supaya layar QR/login tidak tersentuh sama sekali.
+    var t = setInterval(function () {
+      if (!document.getElementById('pane-side')) return;
+      clearInterval(t);
+      if (document.getElementById('__bwa_lite')) return;
+      var st = document.createElement('style'); st.id = '__bwa_lite';
+      st.textContent = '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;' +
+        'transition:none!important;scroll-behavior:auto!important;backdrop-filter:none!important;' +
+        '-webkit-backdrop-filter:none!important;}';
+      (document.head || document.documentElement).appendChild(st);
+    }, 2000);
   }
   function onReady() { fixViewport(); liteCss(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady); else onReady();
 })();
 """.trimIndent()
     }
+
+    /** Klik "Tautkan dengan nomor telepon" di layar login (beberapa bahasa). Kode yang muncul berlaku jauh lebih lama dari QR. */
+    const val CLICK_PHONE_LOGIN = """
+(function(){
+  var re = /(log ?in|link|tautkan|masuk).*(phone|telepon|nomor)|(phone|telepon|nomor).*(log ?in|link|tautkan|masuk)/i;
+  var els = document.querySelectorAll('a,button,span,div[role=button]');
+  for (var i = 0; i < els.length; i++) {
+    var e = els[i], t = (e.innerText || '').trim();
+    if (t.length > 0 && t.length < 60 && re.test(t)) { e.click(); return 'ok'; }
+  }
+  return 'notfound';
+})();
+"""
 
     /** UA desktop Chrome dengan versi Chromium milik WebView itu sendiri, supaya WA tidak menolak "browser tidak didukung". */
     fun desktopUserAgent(defaultUa: String): String {
