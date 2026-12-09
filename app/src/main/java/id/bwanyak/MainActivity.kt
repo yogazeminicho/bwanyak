@@ -252,6 +252,7 @@ class MainActivity : ComponentActivity(), SessionHost {
         pm.menu.add(0, 5, 4, "Info memori")
         pm.menu.add(0, 6, 5, "Tidurkan semua akun")
         pm.menu.add(0, 12, 0, "Login pakai kode nomor telepon (tanpa QR)")
+        pm.menu.add(0, 13, 5, "Cegah aplikasi tertutup sendiri")
         pm.menu.add(0, 10, 5, "Cara pakai")
         pm.menu.add(0, 11, 5, "Kritik, Masukan dan Saran untuk Pengembangan bWAnyak")
         pm.menu.add(0, 7, 6, "Tentang")
@@ -270,6 +271,7 @@ class MainActivity : ComponentActivity(), SessionHost {
                 7 -> about()
                 10 -> tutorial(0)
                 11 -> feedbackDialog()
+                13 -> requestBatteryExemption(force = true)
                 12 -> {
                     if (SessionManager.current() == null) toast("Pilih atau tambah akun dulu")
                     else SessionManager.evalVisible(WaScripts.CLICK_PHONE_LOGIN) { r ->
@@ -327,7 +329,8 @@ class MainActivity : ComponentActivity(), SessionHost {
             "• Hanya beberapa akun yang aktif bersamaan, sisanya tidur otomatis. Atur batasnya di menu ⋮.\n" +
             "• Akun yang nggak dibuka 15 menit otomatis tidur.\n" +
             "• Tidur = nggak ada notifikasi. Untuk akun penting, tekan lama namanya lalu pilih \"Pin\" supaya selalu aktif dan notifikasinya tetap masuk.\n" +
-            "• Izinkan notifikasi saat diminta, dan matikan penghematan baterai untuk aplikasi ini di pengaturan HP kalau notifikasi telat.",
+            "• Izinkan notifikasi saat diminta.\n" +
+            "• Penting: kalau aplikasi tertutup sendiri saat kamu pindah ke aplikasi lain (QR/login jadi dimuat ulang), buka menu ⋮ > \"Cegah aplikasi tertutup sendiri\" dan izinkan.",
         "5. Tips" to
             "• Huruf terlalu kecil/besar? Menu ⋮ > Ukuran huruf & tampilan.\n" +
             "• Tombol back nggak menutup aplikasi, cuma menyembunyikannya, supaya akun tetap tersambung.\n" +
@@ -354,9 +357,39 @@ class MainActivity : ComponentActivity(), SessionHost {
             .setTitle("$title  (${i + 1}/${tutorialPages.size})")
             .setView(sv)
             .setCancelable(true)
-            .setPositiveButton(if (last) "Selesai" else "Lanjut") { _, _ -> if (!last) tutorial(i + 1) }
+            .setPositiveButton(if (last) "Selesai" else "Lanjut") { _, _ -> if (!last) tutorial(i + 1) else requestBatteryExemption() }
             .apply { if (i > 0) setNeutralButton("Kembali") { _, _ -> tutorial(i - 1) } }
             .setNegativeButton(if (last) null else "Lewati", null)
+            .show()
+    }
+
+    /** Minta pengecualian hemat baterai supaya Android (terutama Xiaomi/Oppo/Vivo/Samsung) tidak mematikan aplikasi di latar belakang. */
+    private fun requestBatteryExemption(force: Boolean = false) {
+        val pm = getSystemService(android.os.PowerManager::class.java)
+        if (pm.isIgnoringBatteryOptimizations(packageName)) {
+            if (force) toast("Sudah dikecualikan dari penghematan baterai 👍")
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Supaya tidak tertutup sendiri")
+            .setMessage(
+                "Android sering menutup aplikasi yang ditinggal untuk pindah ke aplikasi lain, sehingga login (QR) dimuat ulang. " +
+                    "Izinkan bWAnyak berjalan tanpa penghematan baterai.\n\n" +
+                    "Di HP Xiaomi/Oppo/Vivo/Samsung, buka juga pengaturan aplikasi ini lalu aktifkan \"Mulai otomatis\" / pilih baterai \"Tanpa batasan\", dan kunci aplikasi di layar recent apps."
+            )
+            .setPositiveButton("Izinkan") { _, _ ->
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {
+                    try { startActivity(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (_: Exception) {}
+                }
+            }
+            .setNeutralButton("Buka pengaturan aplikasi") { _, _ ->
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                } catch (_: Exception) {}
+            }
+            .setNegativeButton("Nanti", null)
             .show()
     }
 

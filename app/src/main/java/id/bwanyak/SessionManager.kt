@@ -352,7 +352,9 @@ object SessionManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             wv.setRendererPriorityPolicy(
                 if (visible) WebView.RENDERER_PRIORITY_IMPORTANT else WebView.RENDERER_PRIORITY_BOUND,
-                true,
+                // false = prioritas renderer TIDAK diturunkan saat aplikasi di latar belakang. Kalau true,
+                // Android mematikan renderer duluan saat RAM menipis -> halaman dimuat ulang -> QR berganti / login hilang dari layar.
+                !Prefs.keepAlive,
             )
         }
     }

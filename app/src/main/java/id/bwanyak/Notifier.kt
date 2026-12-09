@@ -22,7 +22,7 @@ object Notifier {
             NotificationChannel(CH_MSG, "Pesan masuk", NotificationManager.IMPORTANCE_HIGH)
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_SERVICE, "Sesi aktif", NotificationManager.IMPORTANCE_MIN).apply {
+            NotificationChannel(CH_SERVICE, "Sesi aktif", NotificationManager.IMPORTANCE_LOW).apply {
                 description = "Notifikasi tetap yang menjaga akun tetap tersambung"
                 setShowBadge(false)
             }

@@ -40,7 +40,7 @@ class KeepAliveService : Service() {
             .setContentTitle("$awake dari $total akun WA aktif")
             .setContentText("Akun lain tidur untuk hemat RAM. Ketuk untuk membuka.")
             .setOngoing(true)
-            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(Notifier.openIntent(this, null))
             .addAction(0, "Tidurkan semua", stopPi)
             .build()
