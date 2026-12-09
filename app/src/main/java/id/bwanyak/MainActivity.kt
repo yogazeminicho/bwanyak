@@ -30,6 +30,10 @@ import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity(), SessionHost {
 
+    private companion object {
+        const val FEEDBACK_NUMBER = "6287887765799"
+    }
+
     private lateinit var tabs: LinearLayout
     private lateinit var container: FrameLayout
     private lateinit var placeholder: TextView
@@ -248,6 +252,7 @@ class MainActivity : ComponentActivity(), SessionHost {
         pm.menu.add(0, 5, 4, "Info memori")
         pm.menu.add(0, 6, 5, "Tidurkan semua akun")
         pm.menu.add(0, 10, 5, "Cara pakai")
+        pm.menu.add(0, 11, 5, "Kritik, Masukan dan Saran untuk Pengembangan bWAnyak")
         pm.menu.add(0, 7, 6, "Tentang")
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -263,6 +268,7 @@ class MainActivity : ComponentActivity(), SessionHost {
                 6 -> SessionManager.sleepAll()
                 7 -> about()
                 10 -> tutorial(0)
+                11 -> feedbackDialog()
                 8 -> idleDialog()
                 9 -> {
                     Prefs.liteMode = !Prefs.liteMode
@@ -321,6 +327,11 @@ class MainActivity : ComponentActivity(), SessionHost {
             "• Mau benar-benar berhenti? Menu ⋮ > Tidurkan semua akun.\n" +
             "• Hapus akun di sini lalu hapus juga perangkatnya di WhatsApp > Perangkat tertaut di HP utama.\n" +
             "• Aplikasi ini tidak resmi dari WhatsApp. Jangan dipakai untuk spam.",
+        "6. Kritik & saran" to
+            "Ada yang error, kurang nyaman, atau punya ide fitur?\n\n" +
+            "Buka menu ⋮ > \"Kritik, Masukan dan Saran untuk Pengembangan bWAnyak\", tulis masukanmu, lalu ketuk Kirim. " +
+            "WhatsApp di HP ini akan terbuka dengan pesan yang sudah terisi ke pengembang. Tinggal tekan kirim di WhatsApp.\n\n" +
+            "Masukanmu sangat membantu supaya bWAnyak makin ringan dan nyaman 🙏",
     )
 
     private fun tutorial(i: Int) {
@@ -340,6 +351,39 @@ class MainActivity : ComponentActivity(), SessionHost {
             .apply { if (i > 0) setNeutralButton("Kembali") { _, _ -> tutorial(i - 1) } }
             .setNegativeButton(if (last) null else "Lewati", null)
             .show()
+    }
+
+    private fun feedbackDialog() {
+        val input = EditText(this).apply {
+            hint = "Tulis kritik, masukan, atau saran kamu di sini"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 4
+            gravity = Gravity.TOP or Gravity.START
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Kritik, Masukan dan Saran")
+            .setMessage("Pesan akan dikirim ke pengembang lewat WhatsApp yang terpasang di HP ini. Kamu masih bisa mengeditnya sebelum menekan kirim di WhatsApp.")
+            .setView(padded(input))
+            .setPositiveButton("Kirim") { _, _ ->
+                val text = input.text.toString().trim()
+                if (text.isEmpty()) toast("Masukan masih kosong") else sendFeedback(text)
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun sendFeedback(text: String) {
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (_: Exception) { "?" }
+        val msg = "*Masukan bWAnyak* (v$version, Android ${Build.VERSION.RELEASE})\n\n$text"
+        val uri = Uri.parse("https://wa.me/$FEEDBACK_NUMBER?text=" + Uri.encode(msg))
+        // Utamakan WhatsApp biasa, lalu WhatsApp Business, terakhir apa pun yang bisa membuka tautan.
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b", null)) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, uri).apply { pkg?.let { setPackage(it) } })
+                return
+            } catch (_: Exception) {}
+        }
+        toast("WhatsApp tidak ditemukan di HP ini")
     }
 
     private fun idleDialog() {

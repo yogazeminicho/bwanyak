@@ -35,6 +35,7 @@ Perkiraan: 1 akun aktif ≈ 150-300 MB. Dengan batas 2 aktif, 10 akun tetap ≈ 
 - Tekan lama tab: ganti nama, pin, tidurkan, muat ulang, hapus
 - Notifikasi Android per akun (dari WhatsApp Web)
 - Kirim file/foto, rekam voice note
+- Menu **Kritik, Masukan dan Saran**: membuka WhatsApp di HP dengan pesan terisi ke pengembang
 - Foreground service ringan agar akun aktif tetap tersambung di latar belakang
 
 ## Cara pakai (pengguna baru)
