@@ -88,6 +88,10 @@ object Prefs {
         get() = sp.getBoolean("blockImages", false)
         set(v) = sp.edit().putBoolean("blockImages", v).apply()
 
+    var tutorialSeen: Boolean
+        get() = sp.getBoolean("tutorialSeen", false)
+        set(v) = sp.edit().putBoolean("tutorialSeen", v).apply()
+
     /** Akun yang tidak dibuka selama N menit otomatis ditidurkan (0 = mati). Akun yang di-pin dikecualikan. */
     var idleSleepMin: Int
         get() = sp.getInt("idleSleep", 15)

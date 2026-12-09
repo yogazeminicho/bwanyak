@@ -86,6 +86,11 @@ class MainActivity : ComponentActivity(), SessionHost {
                 .show()
         }
 
+        if (!Prefs.tutorialSeen) {
+            Prefs.tutorialSeen = true
+            window.decorView.post { tutorial(0) }
+        }
+
         val target = intent.getStringExtra(Notifier.EXTRA_ACCOUNT)
             ?: SessionManager.visibleId
             ?: Prefs.lastAccountId?.takeIf { Prefs.account(it) != null }
@@ -242,6 +247,7 @@ class MainActivity : ComponentActivity(), SessionHost {
         pm.menu.add(0, 9, 4, "Mode ringan (tanpa animasi): ${if (Prefs.liteMode) "Nyala" else "Mati"}")
         pm.menu.add(0, 5, 4, "Info memori")
         pm.menu.add(0, 6, 5, "Tidurkan semua akun")
+        pm.menu.add(0, 10, 5, "Cara pakai")
         pm.menu.add(0, 7, 6, "Tentang")
         pm.setOnMenuItemClickListener { item ->
             when (item.itemId) {
@@ -256,6 +262,7 @@ class MainActivity : ComponentActivity(), SessionHost {
                 5 -> memoryInfo()
                 6 -> SessionManager.sleepAll()
                 7 -> about()
+                10 -> tutorial(0)
                 8 -> idleDialog()
                 9 -> {
                     Prefs.liteMode = !Prefs.liteMode
@@ -281,6 +288,57 @@ class MainActivity : ComponentActivity(), SessionHost {
                 d.dismiss()
             }
             .setNegativeButton("Tutup", null)
+            .show()
+    }
+
+    private val tutorialPages = listOf(
+        "Selamat datang di bWAnyak 👋" to
+            "Buka banyak akun WhatsApp (sampai ${Prefs.MAX_ACCOUNTS}) dalam satu aplikasi, tapi tetap hemat RAM.\n\n" +
+            "Tiap akun ditautkan sebagai \"Perangkat tertaut\", sama seperti WhatsApp Web atau WhatsApp di laptop. " +
+            "Jadi akun di HP utamamu tidak terganggu.",
+        "1. Tambah akun pertama" to
+            "• Ketuk tombol + di bagian atas.\n" +
+            "• Beri nama akun (mis. Pribadi, Toko, Kantor), lalu ketuk Tambah.\n" +
+            "• Layar login WhatsApp akan muncul. Tunggu beberapa detik sampai selesai dimuat.",
+        "2. Tautkan akunnya" to
+            "Pilih salah satu:\n\n" +
+            "A. Scan QR dari HP lain\nDi HP yang punya akun WA: WhatsApp > Perangkat tertaut > Tautkan perangkat, lalu scan QR di layar ini.\n\n" +
+            "B. Kalau WA-nya ada di HP ini juga (nggak bisa scan layar sendiri)\nDi layar login ketuk \"Tautkan dengan nomor telepon\", masukkan nomor, lalu masukkan kode 8 karakter yang muncul di WhatsApp > Perangkat tertaut > Tautkan perangkat > Tautkan dengan nomor telepon.\n\n" +
+            "Cukup sekali. Setelah itu login tersimpan.",
+        "3. Pindah antar akun" to
+            "• Ketuk nama akun di bagian atas untuk berpindah.\n" +
+            "• Angka di sebelah nama = jumlah pesan belum dibaca.\n" +
+            "• Ikon 💤 = akun sedang tidur (hemat RAM). Ketuk saja untuk membangunkan, nggak perlu scan ulang.\n" +
+            "• Tekan lama nama akun untuk ganti nama, pin, tidurkan, muat ulang, atau hapus.",
+        "4. Hemat RAM & notifikasi" to
+            "• Hanya beberapa akun yang aktif bersamaan, sisanya tidur otomatis. Atur batasnya di menu ⋮.\n" +
+            "• Akun yang nggak dibuka 15 menit otomatis tidur.\n" +
+            "• Tidur = nggak ada notifikasi. Untuk akun penting, tekan lama namanya lalu pilih \"Pin\" supaya selalu aktif dan notifikasinya tetap masuk.\n" +
+            "• Izinkan notifikasi saat diminta, dan matikan penghematan baterai untuk aplikasi ini di pengaturan HP kalau notifikasi telat.",
+        "5. Tips" to
+            "• Huruf terlalu kecil/besar? Menu ⋮ > Ukuran huruf & tampilan.\n" +
+            "• Tombol back nggak menutup aplikasi, cuma menyembunyikannya, supaya akun tetap tersambung.\n" +
+            "• Mau benar-benar berhenti? Menu ⋮ > Tidurkan semua akun.\n" +
+            "• Hapus akun di sini lalu hapus juga perangkatnya di WhatsApp > Perangkat tertaut di HP utama.\n" +
+            "• Aplikasi ini tidak resmi dari WhatsApp. Jangan dipakai untuk spam.",
+    )
+
+    private fun tutorial(i: Int) {
+        val (title, body) = tutorialPages[i]
+        val last = i == tutorialPages.lastIndex
+        val tv = TextView(this).apply {
+            text = body
+            textSize = 16f
+            setLineSpacing(0f, 1.15f)
+        }
+        val sv = android.widget.ScrollView(this).apply { addView(padded(tv)) }
+        AlertDialog.Builder(this)
+            .setTitle("$title  (${i + 1}/${tutorialPages.size})")
+            .setView(sv)
+            .setCancelable(true)
+            .setPositiveButton(if (last) "Selesai" else "Lanjut") { _, _ -> if (!last) tutorial(i + 1) }
+            .apply { if (i > 0) setNeutralButton("Kembali") { _, _ -> tutorial(i - 1) } }
+            .setNegativeButton(if (last) null else "Lewati", null)
             .show()
     }
 

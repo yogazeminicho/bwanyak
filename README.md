@@ -37,6 +37,14 @@ Perkiraan: 1 akun aktif ≈ 150-300 MB. Dengan batas 2 aktif, 10 akun tetap ≈ 
 - Kirim file/foto, rekam voice note
 - Foreground service ringan agar akun aktif tetap tersambung di latar belakang
 
+## Cara pakai (pengguna baru)
+
+1. Unduh [BWAnyak.apk](https://github.com/yogazeminicho/bwanyak/releases/download/latest/BWAnyak.apk), buka, izinkan "instal dari sumber tidak dikenal" kalau diminta, lalu pasang.
+2. Buka aplikasi, izinkan notifikasi. Tutorial singkat muncul otomatis (bisa dibuka lagi di menu ⋮ > Cara pakai).
+3. Ketuk **+**, beri nama akun, lalu tautkan (lihat bagian di bawah).
+4. Ketuk nama akun di atas untuk berpindah. 💤 = akun tidur (hemat RAM). Tekan lama nama akun untuk pin/ganti nama/hapus.
+5. Untuk akun yang notifikasinya harus selalu masuk, **pin** akun itu.
+
 ## Menautkan akun
 
 Di HP yang punya akun WA: **WhatsApp > Perangkat tertaut > Tautkan perangkat**, lalu scan QR.
