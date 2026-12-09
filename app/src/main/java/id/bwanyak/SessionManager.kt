@@ -249,7 +249,7 @@ object SessionManager {
             databaseEnabled = true
             userAgentString = WaScripts.desktopUserAgent(WebSettings.getDefaultUserAgent(ctx))
             useWideViewPort = true
-            loadWithOverviewMode = true
+            loadWithOverviewMode = false
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false

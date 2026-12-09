@@ -10,7 +10,9 @@ object WaScripts {
     const val ORIGIN = "https://web.whatsapp.com"
     const val BRIDGE = "BWA"
 
-    fun documentStart(viewportWidth: Int, lite: Boolean): String = """
+    fun documentStart(viewportWidth: Int, lite: Boolean): String {
+    val vp = if (viewportWidth <= 0) "width=device-width, initial-scale=1" else "width=$viewportWidth"
+    return """
 (function () {
   if (window.__bwa) return; window.__bwa = true;
   function send(o) { try { $BRIDGE.postMessage(JSON.stringify(o)); } catch (e) {} }
@@ -54,7 +56,7 @@ object WaScripts {
   function fixViewport() {
     var m = document.querySelector('meta[name=viewport]');
     if (!m) { m = document.createElement('meta'); m.name = 'viewport'; (document.head || document.documentElement).appendChild(m); }
-    var c = 'width=$viewportWidth, user-scalable=yes';
+    var c = '$vp, user-scalable=yes';
     if (m.content !== c) m.content = c;
   }
   function liteCss() {
@@ -69,6 +71,7 @@ object WaScripts {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady); else onReady();
 })();
 """.trimIndent()
+    }
 
     /** UA desktop Chrome dengan versi Chromium milik WebView itu sendiri, supaya WA tidak menolak "browser tidak didukung". */
     fun desktopUserAgent(defaultUa: String): String {

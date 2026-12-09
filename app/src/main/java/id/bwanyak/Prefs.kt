@@ -70,10 +70,13 @@ object Prefs {
         get() = sp.getInt("maxLive", defaultMaxLive())
         set(v) = sp.edit().putInt("maxLive", v.coerceIn(1, MAX_ACCOUNTS)).apply()
 
-    /** Lebar tampilan (px CSS). WhatsApp Web butuh layout desktop. */
+    /**
+     * Lebar tampilan (px CSS). 0 = ikuti lebar layar HP (huruf paling besar, WhatsApp Web tampil satu panel seperti aplikasi HP).
+     * Makin besar angkanya, makin kecil hurufnya dan makin mirip desktop (dua panel).
+     */
     var viewportWidth: Int
-        get() = sp.getInt("vpw", 820)
-        set(v) = sp.edit().putInt("vpw", v).apply()
+        get() = sp.getInt("vpw2", 0)
+        set(v) = sp.edit().putInt("vpw2", v).apply()
 
     /** Jalankan foreground service agar akun yang bangun tetap menerima pesan saat aplikasi di latar belakang. */
     var keepAlive: Boolean

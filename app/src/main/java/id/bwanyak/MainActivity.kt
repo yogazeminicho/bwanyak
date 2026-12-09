@@ -237,7 +237,7 @@ class MainActivity : ComponentActivity(), SessionHost {
         pm.menu.add(0, 1, 0, "Maks. akun aktif bersamaan: ${Prefs.maxLive}")
         pm.menu.add(0, 2, 1, "Notifikasi saat di latar belakang: ${if (Prefs.keepAlive) "Nyala" else "Mati (super hemat)"}")
         pm.menu.add(0, 3, 2, "Muat gambar otomatis: ${if (Prefs.blockImages) "Mati" else "Nyala"}")
-        pm.menu.add(0, 4, 3, "Lebar tampilan: ${Prefs.viewportWidth}px")
+        pm.menu.add(0, 4, 3, "Ukuran huruf & tampilan")
         pm.menu.add(0, 8, 4, "Tidur otomatis: ${if (Prefs.idleSleepMin == 0) "Mati" else "setelah ${Prefs.idleSleepMin} menit tidak dibuka"}")
         pm.menu.add(0, 9, 4, "Mode ringan (tanpa animasi): ${if (Prefs.liteMode) "Nyala" else "Mati"}")
         pm.menu.add(0, 5, 4, "Info memori")
@@ -300,12 +300,20 @@ class MainActivity : ComponentActivity(), SessionHost {
     }
 
     private fun viewportDialog() {
-        val opts = intArrayOf(700, 820, 960, 1100, 1280)
+        val opts = intArrayOf(0, 480, 600, 820, 1100)
+        val labels = arrayOf(
+            "Huruf paling besar (satu panel, seperti app HP)",
+            "Besar",
+            "Sedang",
+            "Kecil (dua panel)",
+            "Sangat kecil (desktop)",
+        )
         AlertDialog.Builder(this)
-            .setTitle("Lebar tampilan WhatsApp Web")
-            .setSingleChoiceItems(opts.map { "${it}px" }.toTypedArray(), opts.indexOf(Prefs.viewportWidth)) { d, which ->
+            .setTitle("Ukuran huruf & tampilan")
+            .setSingleChoiceItems(labels, opts.indexOf(Prefs.viewportWidth).coerceAtLeast(0)) { d, which ->
                 Prefs.viewportWidth = opts[which]
-                toast("Berlaku setelah akun dimuat ulang / dibangunkan lagi")
+                // Dibangun ulang supaya pengaturan langsung terlihat (login tetap tersimpan).
+                SessionManager.visibleId?.let { id -> SessionManager.sleep(id); SessionManager.show(id) }
                 d.dismiss()
             }
             .show()
