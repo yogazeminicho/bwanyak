@@ -55,6 +55,8 @@ object SessionManager {
     /** accessOrder = true -> urutan dari yang paling lama tidak dipakai (LRU). */
     private val sessions = LinkedHashMap<String, Session>(16, 0.75f, true)
     private val unread = HashMap<String, Int>()
+    /** Akun yang sudah selesai login (daftar chat sudah tampil). */
+    private val ready = HashSet<String>()
     /** Kapan terakhir tiap akun terlihat di layar (untuk tidur otomatis). */
     private val lastSeen = HashMap<String, Long>()
     private const val IDLE_CHECK_MS = 60_000L
@@ -74,6 +76,17 @@ object SessionManager {
     private var container: FrameLayout? = null
 
     val multiProfileSupported: Boolean by lazy { WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) }
+
+    /** Sedang menautkan: ada akun yang terlihat tapi belum login. Layar dijaga tetap menyala saat ini. */
+    fun isLinking(): Boolean = visibleId?.let { sessions.containsKey(it) && it !in ready } ?: false
+
+    /** Klik "Tautkan dengan nomor telepon" begitu layar login siap (dicoba berulang sampai halamannya selesai dimuat). */
+    fun autoPhoneLogin(attempt: Int = 0) {
+        if (attempt > 15 || !isLinking()) return
+        evalVisible(WaScripts.CLICK_PHONE_LOGIN) { r ->
+            if (r?.contains("ok") != true) main.postDelayed({ autoPhoneLogin(attempt + 1) }, 1500)
+        }
+    }
 
     fun isAwake(id: String) = sessions.containsKey(id)
     fun awakeCount() = sessions.size
@@ -179,6 +192,7 @@ object SessionManager {
 
     fun sleep(id: String) {
         val s = sessions.remove(id) ?: return
+        ready.remove(id)
         destroyWebView(s)
         if (visibleId == id) visibleId = null
         changed()
@@ -293,7 +307,7 @@ object SessionManager {
                 // kalau tidak aplikasi ikut crash. Login tetap aman di profil.
                 Log.w(TAG, "Renderer hilang (crash=${detail.didCrash()}) untuk ${acc.id}")
                 val wasVisible = visibleId == acc.id
-                sessions.entries.firstOrNull { it.value.webView === view }?.let { sessions.remove(it.key) }
+                sessions.entries.firstOrNull { it.value.webView === view }?.let { sessions.remove(it.key); ready.remove(it.key) }
                 (view.parent as? ViewGroup)?.removeView(view)
                 view.destroy()
                 if (wasVisible) visibleId = null
@@ -363,6 +377,7 @@ object SessionManager {
         try {
             val o = JSONObject(data ?: return)
             when (o.optString("t")) {
+                "ready" -> if (ready.add(accountId)) changed()
                 "notify" -> {
                     // Jangan munculkan notifikasi kalau akun itu sedang dilihat.
                     if (appInForeground && visibleId == accountId) return

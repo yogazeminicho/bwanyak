@@ -159,6 +159,9 @@ class MainActivity : ComponentActivity(), SessionHost {
             }
             tabs.addView(chip)
         }
+        // Mode penautan: layar tetap menyala selama akun yang terlihat belum selesai login.
+        if (SessionManager.isLinking()) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         placeholder.visibility = if (SessionManager.current() == null) View.VISIBLE else View.GONE
         placeholder.text = if (accounts.isEmpty()) {
             "Belum ada akun.\n\nKetuk + untuk menambah akun WhatsApp (maks. ${Prefs.MAX_ACCOUNTS}).\n\n" +
@@ -219,7 +222,10 @@ class MainActivity : ComponentActivity(), SessionHost {
             .setView(padded(input))
             .setPositiveButton("Tambah") { _, _ ->
                 val acc = Prefs.addAccount(input.text.toString().trim().ifEmpty { "WA ${list.size + 1}" })
+                // Bebaskan RAM dulu: akun lain ditidurkan selama menautkan supaya Android tidak mematikan aplikasi.
+                SessionManager.sleepAll()
                 SessionManager.show(acc.id)
+                linkGuideDialog()
             }
             .setNegativeButton("Batal", null)
             .show()
@@ -274,9 +280,7 @@ class MainActivity : ComponentActivity(), SessionHost {
                 13 -> requestBatteryExemption(force = true)
                 12 -> {
                     if (SessionManager.current() == null) toast("Pilih atau tambah akun dulu")
-                    else SessionManager.evalVisible(WaScripts.CLICK_PHONE_LOGIN) { r ->
-                        if (r?.contains("ok") != true) toast("Tombol tidak ditemukan. Kalau layar login belum muncul, tunggu sebentar lalu coba lagi.")
-                    }
+                    else SessionManager.autoPhoneLogin()
                 }
                 8 -> idleDialog()
                 9 -> {
@@ -360,6 +364,21 @@ class MainActivity : ComponentActivity(), SessionHost {
             .setPositiveButton(if (last) "Selesai" else "Lanjut") { _, _ -> if (!last) tutorial(i + 1) else requestBatteryExemption() }
             .apply { if (i > 0) setNeutralButton("Kembali") { _, _ -> tutorial(i - 1) } }
             .setNegativeButton(if (last) null else "Lewati", null)
+            .show()
+    }
+
+    private fun linkGuideDialog() {
+        AlertDialog.Builder(this)
+            .setTitle("Tautkan akun ini")
+            .setMessage(
+                "Pilih cara menautkan:\n\n" +
+                    "• Kode nomor telepon (disarankan): nggak perlu cepat-cepat, dan bisa dari HP ini juga.\n" +
+                    "• QR: scan dari HP lain. QR diganti WhatsApp tiap ±20 detik, itu normal.\n\n" +
+                    "Selama menautkan, layar dijaga menyala dan akun lain ditidurkan supaya RAM lega. " +
+                    "Kalau harus pindah ke WhatsApp untuk memasukkan kode, aplikasi tetap berjalan di latar belakang."
+            )
+            .setPositiveButton("Pakai kode nomor telepon") { _, _ -> SessionManager.autoPhoneLogin() }
+            .setNegativeButton("Pakai QR", null)
             .show()
     }
 

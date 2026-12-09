@@ -59,21 +59,21 @@ object WaScripts {
     var c = '$vp, user-scalable=yes';
     if (m.content !== c) m.content = c;
   }
-  function liteCss() {
-    if (!$lite) return;
-    // Baru dipasang setelah daftar chat muncul (sudah login), supaya layar QR/login tidak tersentuh sama sekali.
+  function watchReady() {
+    // Daftar chat muncul = sudah login. Kabari aplikasi, lalu (opsional) pasang mode ringan.
     var t = setInterval(function () {
       if (!document.getElementById('pane-side')) return;
       clearInterval(t);
-      if (document.getElementById('__bwa_lite')) return;
+      send({ t: 'ready' });
+      if (!$lite || document.getElementById('__bwa_lite')) return;
       var st = document.createElement('style'); st.id = '__bwa_lite';
       st.textContent = '*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;' +
         'transition:none!important;scroll-behavior:auto!important;backdrop-filter:none!important;' +
         '-webkit-backdrop-filter:none!important;}';
       (document.head || document.documentElement).appendChild(st);
-    }, 2000);
+    }, 1500);
   }
-  function onReady() { fixViewport(); liteCss(); }
+  function onReady() { fixViewport(); watchReady(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady); else onReady();
 })();
 """.trimIndent()
