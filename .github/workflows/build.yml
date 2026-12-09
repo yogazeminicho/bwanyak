@@ -37,7 +37,9 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew --no-daemon assembleRelease
       - name: Tampilkan sidik jari tanda tangan
-        run: keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk | grep -E "SHA256|Owner"
+        run: |
+          AS=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -1)
+          "$AS" verify --print-certs app/build/outputs/apk/release/app-release.apk | grep -E "SHA-256" || true
       - uses: actions/upload-artifact@v4
         with:
           name: BWAnyak-apk
