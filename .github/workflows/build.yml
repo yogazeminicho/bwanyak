@@ -21,14 +21,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Siapkan kunci tanda tangan tetap
         env:
-          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_B64: ${{ secrets.KEYSTORE_B64_1 }}${{ secrets.KEYSTORE_B64_2 }}
         run: |
           if [ -n "$KS_B64" ]; then
             echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
             echo "Menandatangani dengan kunci tetap"
           else
-            echo "::warning::Secret KEYSTORE_BASE64 belum diisi: APK ditandatangani debug key yang berubah-ubah, jadi update harus uninstall dulu."
+            echo "::warning::Secret KEYSTORE_B64_1/KEYSTORE_B64_2 belum diisi: APK ditandatangani debug key yang berubah-ubah, jadi update harus uninstall dulu."
           fi
       - name: Diagnosa kunci (tidak menampilkan rahasia)
         if: env.KEYSTORE_FILE != ''
@@ -38,9 +38,9 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "ukuran file kunci: $(stat -c %s "$KEYSTORE_FILE") (harusnya 4298)"
+          echo "ukuran file kunci: $(stat -c %s "$KEYSTORE_FILE") (harusnya 1200-1400)"
           echo "sha256 file kunci: $(sha256sum "$KEYSTORE_FILE" | cut -d' ' -f1)"
-          echo "sha256 yang benar: c982492e3b2771d5d5d409b9d93ae4a08cb9004e9c81e9b4cbe51cc3dd4e00ba"
+          echo "sha256 yang benar: 4b851965489c0b6242c62f076b7187c5dc42c84fb41a97554caa7da1e1dbe1f2"
           echo "panjang KEYSTORE_PASSWORD: ${#KEYSTORE_PASSWORD} (harusnya 24)"
           echo "panjang KEY_PASSWORD: ${#KEY_PASSWORD} (harusnya 24)"
           echo "panjang KEY_ALIAS: ${#KEY_ALIAS} (harusnya 7)"
@@ -62,7 +62,8 @@ jobs:
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk BWAnyak.apk
       - name: Publish to "latest" release
-        if: github.event_name != 'pull_request'
+        # Hanya rilis kalau ditandatangani kunci tetap, supaya tidak ada APK 'latest' yang memaksa tautkan ulang.
+        if: github.event_name != 'pull_request' && env.KEYSTORE_FILE != ''
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
