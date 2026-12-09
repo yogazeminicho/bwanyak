@@ -11,8 +11,8 @@ android {
         applicationId = "id.bwanyak"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.6.0"
+        versionCode = 12
+        versionName = "0.6.1"
     }
 
     // Kunci tanda tangan TETAP (dari GitHub Secrets) supaya setiap versi baru bisa menimpa yang lama
