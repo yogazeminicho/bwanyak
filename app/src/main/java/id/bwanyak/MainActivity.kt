@@ -104,6 +104,7 @@ class MainActivity : ComponentActivity(), SessionHost {
             ?: Prefs.lastAccountId?.takeIf { Prefs.account(it) != null }
             ?: Prefs.accounts().firstOrNull()?.id
         if (target != null) SessionManager.show(target) else onSessionsChanged()
+        SessionManager.wakePinned()
     }
 
     // ---------------- Jendela kecil (PiP) ----------------
@@ -214,7 +215,7 @@ class MainActivity : ComponentActivity(), SessionHost {
         val pm = PopupMenu(this, anchor)
         val awake = SessionManager.isAwake(acc.id)
         pm.menu.add(0, 1, 0, "Ganti nama")
-        pm.menu.add(0, 2, 1, if (acc.pinned) "Lepas pin (boleh ditidurkan)" else "Pin (selalu aktif, notifikasi terjamin)")
+        pm.menu.add(0, 2, 1, if (acc.pinned) "Boleh ditidurkan otomatis (hemat RAM)" else "Selalu aktif (jangan ditidurkan otomatis)")
         if (awake) {
             pm.menu.add(0, 3, 2, "Tidurkan sekarang (lepas RAM)")
             pm.menu.add(0, 4, 3, "Muat ulang")
@@ -260,8 +261,6 @@ class MainActivity : ComponentActivity(), SessionHost {
             .setView(padded(input))
             .setPositiveButton("Tambah") { _, _ ->
                 val acc = Prefs.addAccount(input.text.toString().trim().ifEmpty { "WA ${list.size + 1}" })
-                // Bebaskan RAM dulu: akun lain ditidurkan selama menautkan supaya Android tidak mematikan aplikasi.
-                SessionManager.sleepAll()
                 SessionManager.show(acc.id)
                 linkGuideDialog()
             }
@@ -287,7 +286,7 @@ class MainActivity : ComponentActivity(), SessionHost {
 
     private fun showMenu(anchor: View) {
         val pm = PopupMenu(this, anchor)
-        pm.menu.add(0, 1, 0, "Maks. akun aktif bersamaan: ${Prefs.maxLive}")
+        pm.menu.add(0, 1, 0, "Batas akun aktif (hanya untuk akun yang boleh ditidurkan): ${Prefs.maxLive}")
         pm.menu.add(0, 2, 1, "Notifikasi saat di latar belakang: ${if (Prefs.keepAlive) "Nyala" else "Mati (super hemat)"}")
         pm.menu.add(0, 3, 2, "Muat gambar otomatis: ${if (Prefs.blockImages) "Mati" else "Nyala"}")
         pm.menu.add(0, 14, 3, "Tampilan: ${if (Prefs.mobileLayout) "Mode HP (satu panel)" else "Desktop (dua panel)"}")
@@ -375,9 +374,8 @@ class MainActivity : ComponentActivity(), SessionHost {
             "• Ikon 💤 = akun sedang tidur (hemat RAM). Ketuk saja untuk membangunkan, nggak perlu scan ulang.\n" +
             "• Tekan lama nama akun untuk ganti nama, pin, tidurkan, muat ulang, atau hapus.",
         "4. Hemat RAM & notifikasi" to
-            "• Hanya beberapa akun yang aktif bersamaan, sisanya tidur otomatis. Atur batasnya di menu ⋮.\n" +
-            "• Akun yang nggak dibuka 15 menit otomatis tidur.\n" +
-            "• Tidur = nggak ada notifikasi. Untuk akun penting, tekan lama namanya lalu pilih \"Pin\" supaya selalu aktif dan notifikasinya tetap masuk.\n" +
+            "• Akun yang sudah tertaut selalu aktif: nggak ditidurkan otomatis dan notifikasinya selalu masuk.\n" +
+            "• Mau hemat RAM? Tekan lama nama akun lalu pilih \"Boleh ditidurkan otomatis\". Akun seperti itu ditidurkan kalau melewati batas akun aktif (menu ⋮) atau kalau HP kehabisan RAM, dan bisa dibangunkan dengan ketuk namanya tanpa scan ulang.\n" +
             "• Izinkan notifikasi saat diminta.\n" +
             "• Penting: kalau aplikasi tertutup sendiri saat kamu pindah ke aplikasi lain (QR/login jadi dimuat ulang), buka menu ⋮ > \"Cegah aplikasi tertutup sendiri\" dan izinkan.",
         "5. Tips" to
@@ -420,7 +418,7 @@ class MainActivity : ComponentActivity(), SessionHost {
                 "Pilih cara menautkan:\n\n" +
                     "• Kode nomor telepon (disarankan): nggak perlu cepat-cepat, dan bisa dari HP ini juga.\n" +
                     "• QR: scan dari HP lain. QR diganti WhatsApp tiap ±20 detik, itu normal.\n\n" +
-                    "Selama menautkan, layar dijaga menyala dan akun lain ditidurkan supaya RAM lega.\n\n" +
+                    "Selama menautkan, layar dijaga menyala.\n\n" +
                     "PENTING: kalau harus pindah ke WhatsApp untuk memasukkan kode, ketuk \"Jendela kecil\" dulu. " +
                     "bWAnyak akan tetap terlihat mengambang di layar sehingga tidak ditutup Android dan kodenya tidak hilang. " +
                     "(Alternatif: pakai split screen / layar terbagi.)"

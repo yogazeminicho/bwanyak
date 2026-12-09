@@ -10,7 +10,7 @@ import java.util.UUID
 data class Account(
     val id: String,
     var name: String,
-    /** Akun yang di-pin tidak pernah ditidurkan otomatis (notifikasinya selalu jalan). */
+    /** Selalu aktif: tidak pernah ditidurkan otomatis, notifikasinya selalu jalan. Default untuk semua akun. */
     var pinned: Boolean = false,
 ) {
     /** Nama profil WebView: cookie, IndexedDB, cache, service worker terpisah per akun. */
@@ -25,6 +25,11 @@ object Prefs {
     fun init(ctx: Context) {
         appCtx = ctx.applicationContext
         sp = ctx.getSharedPreferences("bwanyak", Context.MODE_PRIVATE)
+        // Migrasi sekali: semua akun yang sudah ada jadi "selalu aktif" (tidak ditidurkan otomatis).
+        if (!sp.getBoolean("m_always_on", false)) {
+            saveAccounts(accounts().map { it.copy(pinned = true) })
+            sp.edit().putInt("idleSleep", 0).putBoolean("m_always_on", true).apply()
+        }
     }
 
     // ---------- Akun ----------
@@ -44,7 +49,7 @@ object Prefs {
 
     fun addAccount(name: String): Account {
         val list = accounts()
-        val acc = Account(UUID.randomUUID().toString().take(8), name)
+        val acc = Account(UUID.randomUUID().toString().take(8), name, pinned = true)
         list.add(acc)
         saveAccounts(list)
         return acc
@@ -102,9 +107,9 @@ object Prefs {
         get() = sp.getBoolean("tutorialSeen", false)
         set(v) = sp.edit().putBoolean("tutorialSeen", v).apply()
 
-    /** Akun yang tidak dibuka selama N menit otomatis ditidurkan (0 = mati). Akun yang di-pin dikecualikan. */
+    /** Akun yang tidak dibuka selama N menit otomatis ditidurkan (0 = mati, default). Akun yang selalu aktif (pin) dikecualikan. */
     var idleSleepMin: Int
-        get() = sp.getInt("idleSleep", 15)
+        get() = sp.getInt("idleSleep", 0)
         set(v) = sp.edit().putInt("idleSleep", v).apply()
 
     /** Mode ringan: matikan animasi/transisi/blur WhatsApp Web supaya hemat CPU & lebih responsif. */

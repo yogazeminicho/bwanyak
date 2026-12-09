@@ -217,6 +217,20 @@ object SessionManager {
         sessions[id]?.webView?.reload()
     }
 
+    /** Bangunkan semua akun "selalu aktif" di latar belakang (bergantian supaya RAM tidak melonjak). */
+    fun wakePinned() {
+        Prefs.accounts().filter { it.pinned && !isAwake(it.id) }.forEachIndexed { i, a ->
+            main.postDelayed({
+                val acc = Prefs.account(a.id)
+                if (acc != null && acc.pinned && !isAwake(acc.id)) {
+                    val s = create(acc)
+                    if (acc.id != visibleId) { s.webView.onPause(); setPriority(s.webView, visible = false) }
+                    changed()
+                }
+            }, 2500L * (i + 1))
+        }
+    }
+
     fun sleepAll() {
         sessions.keys.toList().forEach { sleep(it) }
     }
@@ -240,7 +254,7 @@ object SessionManager {
         val pinned = Prefs.accounts().filter { it.pinned }.map { it.id }.toSet()
         sessions.keys.toList().forEach { id ->
             if (id == visibleId && appInForeground) return@forEach
-            if (id in pinned && !aggressive) return@forEach
+            if (id in pinned) return@forEach  // akun "selalu aktif" tidak pernah ditidurkan otomatis
             sleep(id)
         }
     }

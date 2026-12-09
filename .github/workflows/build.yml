@@ -19,8 +19,25 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - name: Siapkan kunci tanda tangan tetap
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            echo "Menandatangani dengan kunci tetap"
+          else
+            echo "::warning::Secret KEYSTORE_BASE64 belum diisi: APK ditandatangani debug key yang berubah-ubah, jadi update harus uninstall dulu."
+          fi
       - name: Build release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew --no-daemon assembleRelease
+      - name: Tampilkan sidik jari tanda tangan
+        run: keytool -printcert -jarfile app/build/outputs/apk/release/app-release.apk | grep -E "SHA256|Owner"
       - uses: actions/upload-artifact@v4
         with:
           name: BWAnyak-apk

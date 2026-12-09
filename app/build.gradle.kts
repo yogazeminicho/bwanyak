@@ -11,8 +11,23 @@ android {
         applicationId = "id.bwanyak"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.5.1"
+        versionCode = 11
+        versionName = "0.6.0"
+    }
+
+    // Kunci tanda tangan TETAP (dari GitHub Secrets) supaya setiap versi baru bisa menimpa yang lama
+    // tanpa uninstall, jadi login/tautan akun tidak hilang. Tanpa secrets (build lokal) pakai debug key.
+    val ksFile = System.getenv("KEYSTORE_FILE")
+    val hasReleaseKey = ksFile != null && file(ksFile).exists()
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(ksFile!!)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
@@ -20,8 +35,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Ditandatangani dengan debug key supaya APK langsung bisa dipasang (sideload).
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseKey) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
     compileOptions {
