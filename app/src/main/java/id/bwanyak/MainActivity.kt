@@ -106,6 +106,38 @@ class MainActivity : ComponentActivity(), SessionHost {
         if (target != null) SessionManager.show(target) else onSessionsChanged()
     }
 
+    // ---------------- Jendela kecil (PiP) ----------------
+    // Saat menautkan akun dan harus pindah ke WhatsApp, bWAnyak tetap tampil sebagai jendela mengambang.
+    // Aplikasi yang masih terlihat tidak dianggap "latar belakang", jadi tidak dimatikan Android.
+
+    private fun pipParams(): android.app.PictureInPictureParams? {
+        if (Build.VERSION.SDK_INT < 26) return null
+        return android.app.PictureInPictureParams.Builder()
+            .setAspectRatio(android.util.Rational(9, 16))
+            .apply { if (Build.VERSION.SDK_INT >= 31) setAutoEnterEnabled(SessionManager.isLinking()) }
+            .build()
+    }
+
+    private fun enterPip(): Boolean {
+        val params = pipParams() ?: return false
+        return try {
+            enterPictureInPictureMode(params)
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (SessionManager.isLinking()) enterPip()
+    }
+
+    @Suppress("OVERRIDE_DEPRECATION")
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        findViewById<View>(R.id.topBar).visibility = if (isInPictureInPictureMode) View.GONE else View.VISIBLE
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent.getStringExtra(Notifier.EXTRA_ACCOUNT)?.let { SessionManager.show(it) }
@@ -163,6 +195,7 @@ class MainActivity : ComponentActivity(), SessionHost {
             }
             tabs.addView(chip)
         }
+        if (Build.VERSION.SDK_INT >= 31) pipParams()?.let { setPictureInPictureParams(it) }
         // Mode penautan: layar tetap menyala selama akun yang terlihat belum selesai login.
         if (SessionManager.isLinking()) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -332,7 +365,7 @@ class MainActivity : ComponentActivity(), SessionHost {
             "• Beri nama akun (mis. Pribadi, Toko, Kantor), lalu ketuk Tambah.\n" +
             "• Layar login WhatsApp akan muncul. Tunggu beberapa detik sampai selesai dimuat.",
         "2. Tautkan akunnya" to
-            "Pilih salah satu:\n\n" +
+            "Pilih salah satu (kalau harus pindah ke WhatsApp, pakai \"Jendela kecil\" supaya bWAnyak nggak ditutup Android):\n\n" +
             "A. Scan QR dari HP lain\nDi HP yang punya akun WA: WhatsApp > Perangkat tertaut > Tautkan perangkat, lalu scan QR di layar ini.\n\n" +
             "B. Tanpa QR (disarankan, kode nggak cepat kedaluwarsa, dan wajib kalau WA-nya ada di HP ini juga)\nBuka menu ⋮ > \"Login pakai kode nomor telepon\" (atau ketuk \"Tautkan dengan nomor telepon\" di layar login), masukkan nomor WA yang mau ditautkan, lalu ketik kode 8 karakter yang muncul di layar ini ke WhatsApp > Perangkat tertaut > Tautkan perangkat > Tautkan dengan nomor telepon (kalau muncul notifikasi WA, ketuk itu).\n\n" +
             "Cukup sekali. Setelah itu login tersimpan.",
@@ -387,9 +420,15 @@ class MainActivity : ComponentActivity(), SessionHost {
                 "Pilih cara menautkan:\n\n" +
                     "• Kode nomor telepon (disarankan): nggak perlu cepat-cepat, dan bisa dari HP ini juga.\n" +
                     "• QR: scan dari HP lain. QR diganti WhatsApp tiap ±20 detik, itu normal.\n\n" +
-                    "Selama menautkan, layar dijaga menyala dan akun lain ditidurkan supaya RAM lega. " +
-                    "Kalau harus pindah ke WhatsApp untuk memasukkan kode, aplikasi tetap berjalan di latar belakang."
+                    "Selama menautkan, layar dijaga menyala dan akun lain ditidurkan supaya RAM lega.\n\n" +
+                    "PENTING: kalau harus pindah ke WhatsApp untuk memasukkan kode, ketuk \"Jendela kecil\" dulu. " +
+                    "bWAnyak akan tetap terlihat mengambang di layar sehingga tidak ditutup Android dan kodenya tidak hilang. " +
+                    "(Alternatif: pakai split screen / layar terbagi.)"
             )
+            .setNeutralButton("Jendela kecil") { _, _ ->
+                SessionManager.autoPhoneLogin()
+                if (!enterPip()) toast("HP ini tidak mendukung jendela kecil. Pakai split screen (layar terbagi), atau izinkan \"Picture-in-picture\" di pengaturan aplikasi.")
+            }
             .setPositiveButton("Pakai kode nomor telepon") { _, _ -> SessionManager.autoPhoneLogin() }
             .setNegativeButton("Pakai QR", null)
             .show()
