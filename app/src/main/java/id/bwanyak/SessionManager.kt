@@ -57,6 +57,15 @@ object SessionManager {
     private val unread = HashMap<String, Int>()
     /** Akun yang sudah selesai login (daftar chat sudah tampil). */
     private val ready = HashSet<String>()
+    /** Akun yang sedang menampilkan layar chat (bukan daftar chat) di layout HP. */
+    private val chatOpen = HashSet<String>()
+
+    fun isChatOpen(): Boolean = visibleId?.let { it in chatOpen } ?: false
+
+    /** Dari layar chat kembali ke daftar chat. */
+    fun goBackToList() {
+        evalVisible("window.__bwaBack && window.__bwaBack();")
+    }
     /** Kapan terakhir tiap akun terlihat di layar (untuk tidur otomatis). */
     private val lastSeen = HashMap<String, Long>()
     private const val IDLE_CHECK_MS = 60_000L
@@ -193,6 +202,7 @@ object SessionManager {
     fun sleep(id: String) {
         val s = sessions.remove(id) ?: return
         ready.remove(id)
+        chatOpen.remove(id)
         destroyWebView(s)
         if (visibleId == id) visibleId = null
         changed()
@@ -270,6 +280,7 @@ object SessionManager {
             userAgentString = WaScripts.desktopUserAgent(WebSettings.getDefaultUserAgent(ctx))
             useWideViewPort = true
             loadWithOverviewMode = false
+            textZoom = Prefs.textZoom
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
@@ -283,7 +294,7 @@ object SessionManager {
         CookieManager.getInstance().setAcceptThirdPartyCookies(wv, true)
 
         if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
-            WebViewCompat.addDocumentStartJavaScript(wv, WaScripts.documentStart(Prefs.viewportWidth, Prefs.liteMode), setOf(WaScripts.ORIGIN))
+            WebViewCompat.addDocumentStartJavaScript(wv, WaScripts.documentStart(Prefs.viewportWidth, Prefs.liteMode, Prefs.mobileLayout), setOf(WaScripts.ORIGIN))
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(wv, WaScripts.BRIDGE, setOf(WaScripts.ORIGIN)) { _, message, _, _, _ ->
@@ -307,7 +318,7 @@ object SessionManager {
                 // kalau tidak aplikasi ikut crash. Login tetap aman di profil.
                 Log.w(TAG, "Renderer hilang (crash=${detail.didCrash()}) untuk ${acc.id}")
                 val wasVisible = visibleId == acc.id
-                sessions.entries.firstOrNull { it.value.webView === view }?.let { sessions.remove(it.key); ready.remove(it.key) }
+                sessions.entries.firstOrNull { it.value.webView === view }?.let { sessions.remove(it.key); ready.remove(it.key); chatOpen.remove(it.key) }
                 (view.parent as? ViewGroup)?.removeView(view)
                 view.destroy()
                 if (wasVisible) visibleId = null
@@ -378,6 +389,10 @@ object SessionManager {
             val o = JSONObject(data ?: return)
             when (o.optString("t")) {
                 "ready" -> if (ready.add(accountId)) changed()
+                "chat" -> {
+                    val changedState = if (o.optBoolean("open")) chatOpen.add(accountId) else chatOpen.remove(accountId)
+                    if (changedState) host?.onSessionsChanged()
+                }
                 "notify" -> {
                     // Jangan munculkan notifikasi kalau akun itu sedang dilihat.
                     if (appInForeground && visibleId == accountId) return

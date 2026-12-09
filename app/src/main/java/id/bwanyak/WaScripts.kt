@@ -10,8 +10,8 @@ object WaScripts {
     const val ORIGIN = "https://web.whatsapp.com"
     const val BRIDGE = "BWA"
 
-    fun documentStart(viewportWidth: Int, lite: Boolean): String {
-    val vp = if (viewportWidth <= 0) "width=device-width, initial-scale=1" else "width=$viewportWidth"
+    fun documentStart(viewportWidth: Int, lite: Boolean, mobile: Boolean): String {
+    val vp = if (mobile || viewportWidth <= 0) "width=device-width, initial-scale=1" else "width=$viewportWidth"
     return """
 (function () {
   if (window.__bwa) return; window.__bwa = true;
@@ -73,7 +73,60 @@ object WaScripts {
       (document.head || document.documentElement).appendChild(st);
     }, 1500);
   }
-  function onReady() { fixViewport(); watchReady(); }
+  // ---- Layout HP: satu panel (daftar chat ATAU chat), bukan dua panel desktop ----
+  var forceList = false, lastChat = null;
+  function byId(i) { return document.getElementById(i); }
+  function fit(el, full) {
+    el.style.setProperty('min-width', '0', 'important');
+    el.style.setProperty('max-width', '100vw', 'important');
+    if (full) {
+      el.style.setProperty('width', '100vw', 'important');
+      el.style.setProperty('flex', '1 1 100%', 'important');
+    }
+  }
+  function layout() {
+    var side = byId('side'); if (!side) return;
+    var main = byId('main');
+    var c = side.parentElement;
+    while (c && c.children.length < 2 && c.parentElement && c !== document.body) c = c.parentElement;
+    while (main && c && !c.contains(main) && c.parentElement && c !== document.body) c = c.parentElement;
+    if (!c) return;
+    var chat = !!main && !forceList;
+    var kids = c.children;
+    for (var i = 0; i < kids.length; i++) {
+      var ch = kids[i];
+      var isSide = ch === side || ch.contains(side);
+      var isMain = !!main && (ch === main || ch.contains(main));
+      var show = chat ? isMain : isSide;
+      if (show) { ch.style.removeProperty('display'); fit(ch, true); }
+      else ch.style.setProperty('display', 'none', 'important');
+    }
+    for (var n = c; n && n !== document.documentElement; n = n.parentElement) {
+      fit(n, n === c);
+      if (n !== c && n !== document.body) n.style.setProperty('width', '100%', 'important');
+    }
+    document.documentElement.style.setProperty('overflow-x', 'hidden', 'important');
+    document.body.style.setProperty('overflow-x', 'hidden', 'important');
+    if (chat !== lastChat) { lastChat = chat; send({ t: 'chat', open: chat }); }
+  }
+  window.__bwaBack = function () {
+    forceList = true; layout();
+    try {
+      var o = { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true };
+      var e = new KeyboardEvent('keydown', o);
+      Object.defineProperty(e, 'keyCode', { get: function () { return 27; } });
+      Object.defineProperty(e, 'which', { get: function () { return 27; } });
+      (document.activeElement || document.body).dispatchEvent(e);
+    } catch (x) {}
+  };
+  function mobileLayout() {
+    document.addEventListener('click', function (ev) {
+      var t = ev.target, ps = byId('pane-side');
+      if (ps && t && ps.contains(t) && forceList) { forceList = false; setTimeout(layout, 50); }
+    }, true);
+    setInterval(function () { if (!document.hidden) layout(); }, 350);
+  }
+  function onReady() { fixViewport(); watchReady(); if ($mobile) mobileLayout(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onReady); else onReady();
 })();
 """.trimIndent()

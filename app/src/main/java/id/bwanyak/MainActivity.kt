@@ -62,12 +62,16 @@ class MainActivity : ComponentActivity(), SessionHost {
         container = findViewById(R.id.container)
         placeholder = findViewById(R.id.placeholder)
 
+        findViewById<TextView>(R.id.btnBack).setOnClickListener { SessionManager.goBackToList() }
         findViewById<ImageButton>(R.id.btnAdd).setOnClickListener { addAccountDialog() }
         findViewById<ImageButton>(R.id.btnMenu).setOnClickListener { showMenu(it) }
 
         // Tombol back: jangan tutup aplikasi (biar sesi tidak hilang), cukup pindah ke latar belakang.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { moveTaskToBack(true) }
+            override fun handleOnBackPressed() {
+                // Di layar chat: kembali ke daftar chat dulu. Di daftar chat: sembunyikan aplikasi.
+                if (SessionManager.isChatOpen()) SessionManager.goBackToList() else moveTaskToBack(true)
+            }
         })
 
         SessionManager.attach(this, container)
@@ -162,6 +166,7 @@ class MainActivity : ComponentActivity(), SessionHost {
         // Mode penautan: layar tetap menyala selama akun yang terlihat belum selesai login.
         if (SessionManager.isLinking()) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        findViewById<View>(R.id.btnBack).visibility = if (SessionManager.isChatOpen()) View.VISIBLE else View.GONE
         placeholder.visibility = if (SessionManager.current() == null) View.VISIBLE else View.GONE
         placeholder.text = if (accounts.isEmpty()) {
             "Belum ada akun.\n\nKetuk + untuk menambah akun WhatsApp (maks. ${Prefs.MAX_ACCOUNTS}).\n\n" +
@@ -252,7 +257,9 @@ class MainActivity : ComponentActivity(), SessionHost {
         pm.menu.add(0, 1, 0, "Maks. akun aktif bersamaan: ${Prefs.maxLive}")
         pm.menu.add(0, 2, 1, "Notifikasi saat di latar belakang: ${if (Prefs.keepAlive) "Nyala" else "Mati (super hemat)"}")
         pm.menu.add(0, 3, 2, "Muat gambar otomatis: ${if (Prefs.blockImages) "Mati" else "Nyala"}")
-        pm.menu.add(0, 4, 3, "Ukuran huruf & tampilan")
+        pm.menu.add(0, 14, 3, "Tampilan: ${if (Prefs.mobileLayout) "Mode HP (satu panel)" else "Desktop (dua panel)"}")
+        pm.menu.add(0, 15, 3, "Ukuran huruf isi chat: ${Prefs.textZoom}%")
+        pm.menu.add(0, 4, 3, "Lebar tampilan (mode desktop)")
         pm.menu.add(0, 8, 4, "Tidur otomatis: ${if (Prefs.idleSleepMin == 0) "Mati" else "setelah ${Prefs.idleSleepMin} menit tidak dibuka"}")
         pm.menu.add(0, 9, 4, "Mode ringan (tanpa animasi): ${if (Prefs.liteMode) "Nyala" else "Mati"}")
         pm.menu.add(0, 5, 4, "Info memori")
@@ -278,6 +285,11 @@ class MainActivity : ComponentActivity(), SessionHost {
                 10 -> tutorial(0)
                 11 -> feedbackDialog()
                 13 -> requestBatteryExemption(force = true)
+                14 -> {
+                    Prefs.mobileLayout = !Prefs.mobileLayout
+                    SessionManager.visibleId?.let { id -> SessionManager.sleep(id); SessionManager.show(id) }
+                }
+                15 -> textZoomDialog()
                 12 -> {
                     if (SessionManager.current() == null) toast("Pilih atau tambah akun dulu")
                     else SessionManager.autoPhoneLogin()
@@ -336,7 +348,8 @@ class MainActivity : ComponentActivity(), SessionHost {
             "• Izinkan notifikasi saat diminta.\n" +
             "• Penting: kalau aplikasi tertutup sendiri saat kamu pindah ke aplikasi lain (QR/login jadi dimuat ulang), buka menu ⋮ > \"Cegah aplikasi tertutup sendiri\" dan izinkan.",
         "5. Tips" to
-            "• Huruf terlalu kecil/besar? Menu ⋮ > Ukuran huruf & tampilan.\n" +
+            "• Tampilan satu panel seperti aplikasi HP: ketuk chat untuk membukanya, tombol ← di kiri atas (atau tombol back HP) untuk kembali ke daftar chat.\n" +
+            "• Huruf terlalu kecil/besar? Menu ⋮ > Ukuran huruf isi chat.\n" +
             "• Tombol back nggak menutup aplikasi, cuma menyembunyikannya, supaya akun tetap tersambung.\n" +
             "• Mau benar-benar berhenti? Menu ⋮ > Tidurkan semua akun.\n" +
             "• Hapus akun di sini lalu hapus juga perangkatnya di WhatsApp > Perangkat tertaut di HP utama.\n" +
@@ -443,6 +456,18 @@ class MainActivity : ComponentActivity(), SessionHost {
             } catch (_: Exception) {}
         }
         toast("WhatsApp tidak ditemukan di HP ini")
+    }
+
+    private fun textZoomDialog() {
+        val opts = intArrayOf(90, 100, 115, 130, 150)
+        AlertDialog.Builder(this)
+            .setTitle("Ukuran huruf isi chat")
+            .setSingleChoiceItems(opts.map { "$it%" }.toTypedArray(), opts.indexOf(Prefs.textZoom).coerceAtLeast(1)) { d, which ->
+                Prefs.textZoom = opts[which]
+                SessionManager.visibleId?.let { id -> SessionManager.sleep(id); SessionManager.show(id) }
+                d.dismiss()
+            }
+            .show()
     }
 
     private fun idleDialog() {

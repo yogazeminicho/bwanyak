@@ -88,6 +88,16 @@ object Prefs {
         get() = sp.getBoolean("blockImages", false)
         set(v) = sp.edit().putBoolean("blockImages", v).apply()
 
+    /** Layout HP satu panel (daftar chat penuh layar, ketuk chat -> layar penuh). Mati = layout desktop dua panel. */
+    var mobileLayout: Boolean
+        get() = sp.getBoolean("mobileLayout", true)
+        set(v) = sp.edit().putBoolean("mobileLayout", v).apply()
+
+    /** Skala huruf isi halaman (persen). */
+    var textZoom: Int
+        get() = sp.getInt("textZoom", 100)
+        set(v) = sp.edit().putInt("textZoom", v).apply()
+
     var tutorialSeen: Boolean
         get() = sp.getBoolean("tutorialSeen", false)
         set(v) = sp.edit().putBoolean("tutorialSeen", v).apply()
