@@ -30,6 +30,21 @@ jobs:
           else
             echo "::warning::Secret KEYSTORE_BASE64 belum diisi: APK ditandatangani debug key yang berubah-ubah, jadi update harus uninstall dulu."
           fi
+      - name: Diagnosa kunci (tidak menampilkan rahasia)
+        if: env.KEYSTORE_FILE != ''
+        continue-on-error: true
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "ukuran file kunci: $(stat -c %s "$KEYSTORE_FILE") (harusnya 4298)"
+          echo "sha256 file kunci: $(sha256sum "$KEYSTORE_FILE" | cut -d' ' -f1)"
+          echo "sha256 yang benar: c982492e3b2771d5d5d409b9d93ae4a08cb9004e9c81e9b4cbe51cc3dd4e00ba"
+          echo "panjang KEYSTORE_PASSWORD: ${#KEYSTORE_PASSWORD} (harusnya 24)"
+          echo "panjang KEY_PASSWORD: ${#KEY_PASSWORD} (harusnya 24)"
+          echo "panjang KEY_ALIAS: ${#KEY_ALIAS} (harusnya 7)"
+          keytool -list -keystore "$KEYSTORE_FILE" -storepass "$KEYSTORE_PASSWORD" 2>&1 | grep -v Picked | sed 's/'"$KEYSTORE_PASSWORD"'/***/g' | head -5
       - name: Build release APK
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
