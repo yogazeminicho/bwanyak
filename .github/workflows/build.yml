@@ -72,3 +72,15 @@ jobs:
           prerelease: false
           make_latest: true
           files: BWAnyak.apk
+      - name: Publish preview (kunci sementara, hanya untuk dicoba)
+        if: github.event_name != 'pull_request' && env.KEYSTORE_FILE == ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: preview
+          name: BWAnyak PRATINJAU (kunci sementara)
+          body: |
+            Build uji coba, ditandatangani kunci sementara. Untuk dicoba saja: update ke versi stabil nanti harus uninstall dulu.
+            Versi stabil (kunci tetap) ada di release "latest".
+            Commit ${{ github.sha }}.
+          prerelease: true
+          files: BWAnyak.apk
